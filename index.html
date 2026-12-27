@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bloxd.io工房ノート — コーディングテクニック集</title>
+<meta name="description" content="bloxd.io のコーディング（コードブロック・看板・World Code）テクニック集。検索・カテゴリ絞り込み・コードコピー対応。">
+<meta name="theme-color" content="#fcfcfa">
+<script>
+try {
+  var savedTheme = localStorage.getItem("bloxd-notes-theme");
+  var initialTheme = savedTheme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+  document.documentElement.dataset.theme = initialTheme;
+} catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<style>
+  :root{
+    color-scheme: light;
+    --primary:#b45309; --on-primary:#fff; --primary-container:#fde68a;
+    --surface:#fcfcfa; --surface-container:#eef1f6; --surface-raised:#ffffff;
+    --on-surface:#16283f; --on-surface-muted:#4a5a70; --outline:#c3ccd9;
+    --code-bg:#0f1c2e; --code-text:#e6edf7; --code-muted:#93a7c4;
+    --note-bg:#fdf6e3; --note-border:#e3c878; --note-text:#5c4a12;
+    --fav:#c2410c;
+    --shadow:0 1px 2px rgba(22,40,63,.06),0 8px 24px rgba(22,40,63,.08);
+    --radius-s:8px; --radius-m:12px; --radius-l:16px;
+  }
+  [data-theme="dark"]{
+    color-scheme: dark;
+    --primary:#fbbf24; --on-primary:#0d1a30; --primary-container:#451a03;
+    --surface:#101826; --surface-container:#182238; --surface-raised:#16203a;
+    --on-surface:#e8edf5; --on-surface-muted:#a9b8cf; --outline:#33415a;
+    --code-bg:#0a1322; --code-text:#e6edf7; --code-muted:#8fa3c0;
+    --note-bg:#2c2410; --note-border:#6b5a26; --note-text:#ecd9a0;
+    --fav:#f59e6c;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0; background:var(--surface); color:var(--on-surface);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",system-ui,sans-serif;
+    line-height:1.7; -webkit-text-size-adjust:100%;
+  }
+  .skip-link{
+    position:absolute; left:16px; top:-64px; z-index:50;
+    background:var(--primary); color:var(--on-primary);
+    padding:10px 16px; border-radius:0 0 var(--radius-s) var(--radius-s);
+    text-decoration:none; font-weight:700;
+    transition:top .15s ease-out;
+  }
+  .skip-link:focus-visible{top:0}
+  :focus-visible{outline:3px solid var(--primary); outline-offset:2px; border-radius:4px}
+  button{font:inherit; cursor:pointer; touch-action:manipulation}
+  .wrap{width:min(1160px,100% - 32px); margin-inline:auto}
+
+  /* ---------- header ---------- */
+  header.topbar{
+    position:sticky; top:0; z-index:20;
+    background:color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter:blur(8px);
+    border-bottom:1px solid var(--outline);
+  }
+  .topbar-inner{display:flex; align-items:center; gap:12px; min-height:60px}
+  .brand{display:flex; align-items:baseline; gap:10px; text-decoration:none; color:inherit}
+  .brand .mark{
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    font-weight:700; color:var(--on-primary); background:var(--primary);
+    padding:2px 8px; border-radius:6px; font-size:15px;
+  }
+  .brand .name{font-weight:800; letter-spacing:.02em}
+  .topbar nav{margin-left:auto; display:flex; align-items:center; gap:8px}
+  .topbar nav a{
+    color:var(--on-surface-muted); text-decoration:none; font-size:14px; font-weight:700;
+    padding:10px 12px; border-radius:var(--radius-s); min-height:44px;
+    display:inline-flex; align-items:center;
+  }
+  .topbar nav a:hover{color:var(--on-surface); background:var(--surface-container)}
+  .theme-btn{
+    min-height:44px; min-width:44px; padding:8px 14px;
+    border:1px solid var(--outline); border-radius:999px;
+    background:var(--surface-raised); color:var(--on-surface); font-weight:700; font-size:14px;
+  }
+  .theme-btn:hover{border-color:var(--primary)}
+
+  /* ---------- hero / search ---------- */
+  .hero{padding:40px 0 8px}
+  .hero h1{
+    margin:0 0 8px; font-size:clamp(1.9rem,1.4rem + 2.4vw,3rem);
+    line-height:1.25; letter-spacing:-.01em; font-weight:800;
+  }
+  .hero h1 .mono{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace; color:var(--primary)}
+  .hero p{margin:0; color:var(--on-surface-muted); max-width:44em}
+  .stats{display:flex; flex-wrap:wrap; gap:8px 24px; margin:18px 0 0; font-size:14px; color:var(--on-surface-muted)}
+  .stats b{color:var(--on-surface); font-variant-numeric:tabular-nums; font-size:18px}
+  .search-row{display:flex; gap:10px; margin:22px 0 0; flex-wrap:wrap}
+  .search-box{position:relative; flex:1 1 320px}
+  .search-box input{
+    width:100%; min-height:52px; padding:12px 76px 12px 16px;
+    font-size:16px; color:var(--on-surface);
+    background:var(--surface-raised); border:1.5px solid var(--outline);
+    border-radius:var(--radius-m); box-shadow:var(--shadow);
+  }
+  .search-box input::placeholder{color:var(--on-surface-muted)}
+  .search-box kbd{
+    position:absolute; right:14px; top:50%; transform:translateY(-50%);
+    font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px;
+    color:var(--on-surface-muted); border:1px solid var(--outline);
+    border-bottom-width:2px; border-radius:6px; padding:1px 7px;
+    background:var(--surface-container); pointer-events:none;
+  }
+  .clear-btn{
+    min-height:52px; padding:10px 18px; border-radius:var(--radius-m);
+    border:1.5px solid var(--outline); background:var(--surface-raised);
+    color:var(--on-surface); font-weight:700;
+  }
+  .clear-btn:hover{border-color:var(--primary)}
+  .clear-btn[hidden]{display:none}
+
+  /* ---------- layout ---------- */
+  .layout{
+    display:grid; grid-template-columns:232px minmax(0,1fr);
+    gap:36px; align-items:start; padding:28px 0 64px;
+  }
+  .sidebar{position:sticky; top:84px; max-height:calc(100dvh - 108px); overflow:auto; padding-bottom:8px}
+  .sidebar h2{font-size:13px; letter-spacing:.08em; color:var(--on-surface-muted); margin:0 0 10px}
+  .cat-list{list-style:none; margin:0 0 24px; padding:0; display:grid; gap:4px}
+  .cat-btn{
+    width:100%; display:flex; align-items:center; gap:9px; text-align:left;
+    min-height:44px; padding:8px 12px; border:1px solid transparent;
+    border-radius:var(--radius-s); background:transparent; color:var(--on-surface);
+    font-weight:700; font-size:15px;
+  }
+  .cat-btn .dot{width:10px; height:10px; border-radius:3px; flex:none; background:var(--cat,#888)}
+  .cat-btn .count{margin-left:auto; color:var(--on-surface-muted); font-size:13px; font-variant-numeric:tabular-nums}
+  .cat-btn:hover{background:var(--surface-container)}
+  .cat-btn[aria-pressed="true"]{background:var(--primary-container); border-color:var(--outline)}
+  .level-row{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 24px}
+  .chip{
+    min-height:44px; padding:8px 14px; border-radius:999px;
+    border:1px solid var(--outline); background:var(--surface-raised);
+    color:var(--on-surface); font-weight:700; font-size:14px;
+  }
+  .chip[aria-pressed="true"]{background:var(--primary); color:var(--on-primary); border-color:var(--primary)}
+  .side-note{font-size:13px; color:var(--on-surface-muted); line-height:1.8}
+  .side-note code{font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px}
+
+  /* ---------- entries ---------- */
+  .result-line{margin:2px 0 16px; color:var(--on-surface-muted); font-size:14px}
+  .result-line b{color:var(--on-surface); font-variant-numeric:tabular-nums}
+  .entry{
+    background:var(--surface-raised); border:1px solid var(--outline);
+    border-left:5px solid var(--cat,#888);
+    border-radius:var(--radius-l); box-shadow:var(--shadow);
+    padding:22px 24px; margin:0 0 20px;
+  }
+  .entry-head{display:flex; align-items:flex-start; gap:12px}
+  .entry h3{margin:0; font-size:20px; line-height:1.4; flex:1}
+  .fav-btn{
+    flex:none; min-width:44px; min-height:44px; border-radius:999px;
+    border:1px solid var(--outline); background:transparent;
+    color:var(--on-surface-muted); font-size:18px; line-height:1;
+  }
+  .fav-btn:hover{border-color:var(--fav); color:var(--fav)}
+  .fav-btn[aria-pressed="true"]{color:var(--fav); border-color:var(--fav); background:color-mix(in srgb, var(--fav) 10%, transparent)}
+  .meta{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 0}
+  .tag{
+    font-size:12.5px; font-weight:700; padding:2px 10px; border-radius:999px;
+    background:var(--surface-container); color:var(--on-surface-muted);
+    border:1px solid var(--outline);
+  }
+  .tag.cat{background:color-mix(in srgb, var(--cat,#888) 14%, transparent); color:var(--on-surface); border-color:color-mix(in srgb, var(--cat,#888) 45%, transparent)}
+  .tag.level{background:transparent}
+  .desc{margin:12px 0 0}
+  .preview-block{margin:16px 0 0;border:1px solid var(--outline);border-radius:var(--radius-m);overflow:hidden;background:#f4f6fa}
+  .preview-head{
+    display:flex;align-items:center;gap:10px;padding:8px 16px;
+    border-bottom:1px solid var(--outline);color:#33465e;font-size:13px;font-weight:700;
+  }
+  .preview-head .dot-live{width:9px;height:9px;border-radius:50%;background:#15803d;flex:none}
+  .preview-head .how{margin-left:auto;font-weight:400;color:#5b6b82}
+  .preview-block iframe{display:block;width:100%;border:0;background:#f4f6fa}
+  .code-block{margin:16px 0 0; border-radius:var(--radius-m); overflow:hidden; background:var(--code-bg)}
+  .code-head{
+    display:flex; align-items:center; gap:10px; padding:6px 8px 6px 16px;
+    border-bottom:1px solid rgba(255,255,255,.12);
+  }
+  .code-head .lang{
+    font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12.5px;
+    letter-spacing:.06em; color:var(--code-muted); text-transform:uppercase;
+  }
+  .copy-btn{
+    margin-left:auto; min-height:44px; padding:8px 16px; border-radius:var(--radius-s);
+    border:1px solid rgba(255,255,255,.25); background:transparent;
+    color:var(--code-text); font-weight:700; font-size:14px;
+  }
+  .copy-btn:hover{background:rgba(255,255,255,.1)}
+  .code-block pre{margin:0; overflow-x:auto; padding:16px}
+  .code-block code{
+    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+    font-size:13.5px; line-height:1.65; color:var(--code-text); white-space:pre;
+  }
+  .note{
+    margin:14px 0 0; padding:12px 16px; border-radius:var(--radius-s);
+    background:var(--note-bg); border:1px solid var(--note-border); color:var(--note-text);
+    font-size:14.5px;
+  }
+  .note b{margin-right:6px}
+  .empty{
+    text-align:center; padding:56px 24px; border:1.5px dashed var(--outline);
+    border-radius:var(--radius-l); color:var(--on-surface-muted);
+  }
+  .empty .big{font-size:20px; font-weight:800; color:var(--on-surface); margin:0 0 6px}
+  .empty button{
+    margin-top:16px; min-height:44px; padding:10px 20px; border-radius:var(--radius-s);
+    border:none; background:var(--primary); color:var(--on-primary); font-weight:700;
+  }
+  footer{border-top:1px solid var(--outline); padding:28px 0 44px; color:var(--on-surface-muted); font-size:14px}
+  footer a{color:var(--primary); font-weight:700}
+  .toast{
+    position:fixed; left:50%; bottom:24px; transform:translate(-50%,16px);
+    background:var(--on-surface); color:var(--surface);
+    padding:12px 20px; border-radius:999px; font-weight:700; font-size:14.5px;
+    opacity:0; pointer-events:none; z-index:40; max-width:min(92vw,480px); text-align:center;
+    transition:opacity .18s ease-out, transform .18s ease-out;
+  }
+  .toast.show{opacity:1; transform:translate(-50%,0)}
+
+  @media (max-width:820px){
+    .layout{grid-template-columns:minmax(0,1fr); gap:8px; padding-top:18px}
+    .sidebar{position:static; max-height:none; overflow:visible}
+    .cat-list{display:flex; flex-wrap:wrap}
+    .cat-btn{width:auto; border-color:var(--outline); background:var(--surface-raised)}
+    .cat-btn .count{margin-left:2px}
+    .entry{padding:18px 16px}
+    .hero{padding-top:28px}
+    .brand .name{display:none}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{
+      animation-duration:.01ms !important; animation-iteration-count:1 !important;
+      transition-duration:.01ms !important; scroll-behavior:auto !important;
+    }
+  }
+  @media print{
+    header.topbar,.sidebar,.search-row,.copy-btn,.fav-btn,.toast,.preview-block{display:none !important}
+    .layout{grid-template-columns:1fr}
+    .entry{box-shadow:none; break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="./" aria-label="bloxd.io工房ノート トップ">
+      <span class="mark">bx</span>
+      <span class="name">bloxd.io工房ノート</span>
+    </a>
+    <nav aria-label="関連リンク">
+      <a href="https://studysaltmuse.github.io/web-techniques/">HTML/CSS/JS</a>
+      <a href="https://studysaltmuse.github.io/hono-deno-notes/">Hono×Deno</a>
+      <a href="https://studysaltmuse.github.io/bloxd-notes/">bloxd.io</a>
+      <a href="https://studysaltmuse.github.io/">工房ハブ</a>
+      <a href="https://github.com/studysaltmuse/bloxd-notes">GitHub</a>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="テーマを切り替える">テーマ</button>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1" class="wrap">
+  <section class="hero">
+    <h1><span class="mono">bloxd.io</span><br>コーディングテクニック集</h1>
+    <p>bloxd.ioでコードブロック・看板・World Codeを使ってゲームのルールを作るための手帖です。API名は公式ドキュメントで確認済み。検索してコードをそのままコピーできます。</p>
+    <div class="stats" aria-label="収録数">
+      <span><b id="statTotal">–</b> 件のテクニック</span>
+      <span><b id="statCats">–</b> カテゴリ</span>
+      <span><b id="statFavs">0</b> お気に入り</span>
+    </div>
+    <div class="search-row">
+      <div class="search-box">
+        <label for="searchInput" class="visually-hidden" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">テクニックを検索</label>
+        <input id="searchInput" type="search" placeholder="キーワードで検索（例: setBlock、myId、tick）" autocomplete="off">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+      <button class="clear-btn" id="clearBtn" type="button" hidden>条件をクリア</button>
+    </div>
+  </section>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="絞り込み">
+      <h2>カテゴリ</h2>
+      <ul class="cat-list" id="catList"></ul>
+      <h2>レベル</h2>
+      <div class="level-row" id="levelRow" role="group" aria-label="レベルで絞り込む"></div>
+      <h2>表示</h2>
+      <div class="level-row">
+        <button class="chip" id="favOnlyBtn" type="button" aria-pressed="false">★ お気に入りだけ</button>
+      </div>
+      <p class="side-note">
+        このページは工房内の正本 <code>TECHNIQUES_BLOXD.md</code> から自動生成されています。
+        新しいテクニックは正本に追記してビルドする運用です。
+        プレビューは sandbox 付き iframe で隔離表示しています。
+      </p>
+    </aside>
+
+    <section aria-label="テクニック一覧">
+      <p class="result-line" id="resultLine" role="status" aria-live="polite"></p>
+      <div id="entries"></div>
+      <div class="empty" id="emptyState" hidden>
+        <p class="big">見つかりませんでした</p>
+        <p>別のキーワードにするか、絞り込みを外してみてください。</p>
+        <button type="button" id="emptyClearBtn">条件をすべてクリア</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    bloxd.io工房ノート — Museの工房（<a href="https://studysaltmuse.github.io/">studysaltmuse.github.io</a>）の制作メモ。
+    コード例は自由に使ってください（MIT）。
+  </div>
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+"use strict";
+/* データは ~/workspace/projects/TECHNIQUES_BLOXD.md から tools/build_techniques.py で生成 */
+const CATEGORIES = /*__TECHNIQUES_DATA__*/[
+ {
+  "name": "基礎",
+  "items": [
+   {
+    "title": "コードの置き場所は3つ: コードブロック／看板／World Code",
+    "tags": [
+     "bloxd",
+     "code-block",
+     "world-code",
+     "basics"
+    ],
+    "level": "基本",
+    "lang": "js",
+    "code": "// コードブロックに書く最小例: クリックした人を跳ばせる\napi.setVelocity(myId, 0, 12, 0);",
+    "preview": "",
+    "preview_height": 180,
+    "note": "コードを書けるのは canEditCode 権限のある人だけだが、実行は誰でもできる。しゃがみながらクリックすると実行されず編集が開く。",
+    "desc": "bloxd.io で JavaScript を書く場所は3つ。コードブロック（クリックで実行）、看板（先頭行に press to code と書くとクリックで実行）、World Code（F8、ワールド全体で動きイベントに反応）。どれも api オブジェクト経由でゲームを操作する。公式リファレンスは GitHub の Bloxdy/code-api。"
+   },
+   {
+    "title": "myId と thisPos: 実行した人とブロックの位置",
+    "tags": [
+     "bloxd",
+     "myId",
+     "thisPos",
+     "globals"
+    ],
+    "level": "基本",
+    "lang": "js",
+    "code": "// クリックした人を、ブロックの真上へ移動＋アイテム付与＋全体アナウンス\nconst [x, y, z] = thisPos;\napi.setPosition(myId, x + 0.5, y + 2, z + 0.5);\napi.giveItem(myId, \"Block of Gold\", 1);\napi.broadcastMessage(\"金のブロックが配られました\");",
+    "preview": "",
+    "preview_height": 180,
+    "note": "アイテム名・ブロック名は大文字小文字を区別する正確な文字列（例: \"Block of Gold\"）。teleport という関数は無く、移動は api.setPosition。",
+    "desc": "組み込み変数は2つ覚えれば大半書ける。myId はコードを実行したプレイヤーのID（World Code では多くの場合 null）、thisPos はそのコードブロック／看板の座標 [x, y, z]。"
+   }
+  ]
+ },
+ {
+  "name": "ブロック操作",
+  "items": [
+   {
+    "title": "ブロック操作: setBlock と範囲一括",
+    "tags": [
+     "bloxd",
+     "setBlock",
+     "world",
+     "building"
+    ],
+    "level": "基本",
+    "lang": "js",
+    "code": "// 足元に 5x5 の金の床を敷く\nconst [x, y, z] = thisPos;\napi.setBlockRect([x - 2, y - 1, z - 2], [x + 2, y - 1, z + 2], \"Block of Gold\");\napi.log(\"今の足元:\", api.getBlock(x, y - 1, z));",
+    "preview": "",
+    "preview_height": 180,
+    "note": "api.log / console.log はチャットに Log: として出る。デバッグはまず log で値を見る。ブロックに付随データを持たせたいときは setBlockData / getBlockData（ブロックが変わると自動で消える）。",
+    "desc": "地形や建築は api.setBlock(x, y, z, \"ブロック名\")。範囲を埋めるなら setBlockRect（2つの角で直方体）、壁だけなら setBlockWalls が速くて短い。読むときは api.getBlock。"
+   }
+  ]
+ },
+ {
+  "name": "ゲームロジック",
+  "items": [
+   {
+    "title": "World Code: コールバックでゲームのルールを作る",
+    "tags": [
+     "bloxd",
+     "world-code",
+     "callbacks",
+     "tick"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "let ticks = 0;\nfunction tick() {\n  ticks++;\n  if (ticks % 200 === 0) api.broadcastMessage(\"10秒たちました\");\n}\nfunction onPlayerJoin(playerId) {\n  api.sendMessage(playerId, \"ようこそ！\");\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "ブラウザの window / document は無い（サンドボックス実行）。使えるのは JavaScript 本体と api だけ。コールバック名は公式 CALLBACKS.md で確認する。",
+    "desc": "ミニゲームのルールは World Code に書く。tick（毎ティック）や onPlayerJoin など、決まった名前の関数を定義するとゲームが呼んでくれる。setTimeout や非同期は使えないので、「待つ」は tick のカウンタで数える。"
+   },
+   {
+    "title": "状態の持ち方: 変数はリセットされる前提で",
+    "tags": [
+     "bloxd",
+     "state",
+     "variables",
+     "pitfalls"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "(() => {\n  const data = api.getBlockData(thisPos) ?? {};\n  const count = (data.count ?? 0) + 1;\n  api.setBlockData(thisPos, { count });\n  api.sendMessage(myId, count + \" 回目のクリックです\");\n})();",
+    "preview": "",
+    "preview_height": 180,
+    "note": "1つのコードブロックに入る文字数には上限がある。長くなったら World Code に本体を置き、ブロックは呼び出しだけにする。",
+    "desc": "コードブロックの let / const は実行のたびに初期化される。「何回押されたか」のような状態は、ブロック付随データ（setBlockData）や World Code 側の変数に置く。長いコードは即時関数で包むと変数の衝突を避けられる。"
+   }
+  ]
+ }
+]/*__END__*/;
+
+const CAT_COLORS = {
+  "HTML": "#c2410c",
+  "CSSレイアウト": "#1d4ed8",
+  "CSS表現": "#7c3aed",
+  "JavaScript": "#b45309",
+  "アクセシビリティ": "#15803d",
+  "パフォーマンスと品質": "#0e7490"
+};
+const LEVELS = ["すべて", "基本", "応用", "工房流儀"];
+const FAV_KEY = "bloxd-notes-favs-v1";
+const THEME_KEY = "bloxd-notes-theme";
+
+const $ = (id) => document.getElementById(id);
+const state = { query: "", category: "すべて", level: "すべて", favOnly: false };
+
+/* ---------- お気に入り（型検証つきで読む） ---------- */
+function loadFavs() {
+  try {
+    const raw = localStorage.getItem(FAV_KEY);
+    const data = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(data) ? data.filter((x) => typeof x === "string") : []);
+  } catch { return new Set(); }
+}
+const favs = loadFavs();
+function saveFavs() {
+  try { localStorage.setItem(FAV_KEY, JSON.stringify([...favs])); }
+  catch { showToast("お気に入りを保存できませんでした"); }
+}
+
+/* ---------- トースト ---------- */
+let toastTimer;
+function showToast(message) {
+  const toast = $("toast");
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 2200);
+}
+
+/* ---------- テーマ ---------- */
+function syncThemeBtn() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  $("themeBtn").textContent = dark ? "ライト" : "ダーク";
+  document.querySelector('meta[name="theme-color"]')
+    .setAttribute("content", dark ? "#101826" : "#fcfcfa");
+}
+$("themeBtn").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem(THEME_KEY, next); } catch {}
+  syncThemeBtn();
+});
+syncThemeBtn();
+
+/* ---------- 絞り込みUI ---------- */
+const allItems = CATEGORIES.flatMap((cat) =>
+  cat.items.map((item) => ({ ...item, category: cat.name })));
+
+function buildCategoryList() {
+  const list = $("catList");
+  list.textContent = "";
+  const names = ["すべて", ...CATEGORIES.map((c) => c.name)];
+  for (const name of names) {
+    const count = name === "すべて" ? allItems.length
+      : CATEGORIES.find((c) => c.name === name).items.length;
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cat-btn";
+    btn.dataset.category = name;
+    btn.setAttribute("aria-pressed", String(state.category === name));
+    const dot = document.createElement("span");
+    dot.className = "dot";
+    dot.style.setProperty("--cat", CAT_COLORS[name] || "#64748b");
+    const label = document.createElement("span");
+    label.textContent = name;
+    const countEl = document.createElement("span");
+    countEl.className = "count";
+    countEl.textContent = count;
+    btn.append(dot, label, countEl);
+    li.appendChild(btn);
+    list.appendChild(li);
+  }
+}
+
+function buildLevelRow() {
+  const row = $("levelRow");
+  row.textContent = "";
+  for (const level of LEVELS) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chip";
+    btn.dataset.level = level;
+    btn.textContent = level;
+    btn.setAttribute("aria-pressed", String(state.level === level));
+    row.appendChild(btn);
+  }
+}
+
+/* ---------- 一覧描画 ---------- */
+function matches(item) {
+  if (state.category !== "すべて" && item.category !== state.category) return false;
+  if (state.level !== "すべて" && item.level !== state.level) return false;
+  if (state.favOnly && !favs.has(item.title)) return false;
+  if (state.query) {
+    const haystack = [item.title, item.desc, item.note, item.category,
+      item.level, item.tags.join(" "), item.code].join("\n").toLowerCase();
+    const words = state.query.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.every((w) => haystack.includes(w))) return false;
+  }
+  return true;
+}
+
+function renderEntry(item) {
+  const article = document.createElement("article");
+  article.className = "entry";
+  article.style.setProperty("--cat", CAT_COLORS[item.category] || "#64748b");
+  article.dataset.title = item.title;
+
+  const head = document.createElement("div");
+  head.className = "entry-head";
+  const h3 = document.createElement("h3");
+  h3.textContent = item.title;
+  const favBtn = document.createElement("button");
+  favBtn.type = "button";
+  favBtn.className = "fav-btn";
+  favBtn.dataset.action = "fav";
+  const isFav = favs.has(item.title);
+  favBtn.textContent = isFav ? "★" : "☆";
+  favBtn.setAttribute("aria-pressed", String(isFav));
+  favBtn.setAttribute("aria-label", `「${item.title}」をお気に入り${isFav ? "から外す" : "に入れる"}`);
+  head.append(h3, favBtn);
+
+  const meta = document.createElement("div");
+  meta.className = "meta";
+  const catTag = document.createElement("span");
+  catTag.className = "tag cat";
+  catTag.textContent = item.category;
+  const levelTag = document.createElement("span");
+  levelTag.className = "tag level";
+  levelTag.textContent = item.level;
+  meta.append(catTag, levelTag);
+  for (const tag of item.tags) {
+    const el = document.createElement("span");
+    el.className = "tag";
+    el.textContent = tag;
+    meta.appendChild(el);
+  }
+
+  const desc = document.createElement("p");
+  desc.className = "desc";
+  desc.textContent = item.desc;
+
+  let previewBlock = null;
+  if (item.preview) {
+    previewBlock = document.createElement("div");
+    previewBlock.className = "preview-block";
+    const pHead = document.createElement("div");
+    pHead.className = "preview-head";
+    const dot = document.createElement("span");
+    dot.className = "dot-live";
+    dot.setAttribute("aria-hidden", "true");
+    const pLabel = document.createElement("span");
+    pLabel.textContent = "ライブプレビュー";
+    const how = document.createElement("span");
+    how.className = "how";
+    how.textContent = "実際に触れます";
+    pHead.append(dot, pLabel, how);
+    const frame = document.createElement("iframe");
+    frame.title = `「${item.title}」のライブプレビュー`;
+    frame.loading = "lazy";
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.style.height = (item.preview_height || 180) + "px";
+    frame.srcdoc = "<!doctype html><html lang=\"ja\"><head><meta charset=\"utf-8\">"
+      + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+      + "<style>*{box-sizing:border-box}html{color-scheme:light}"
+      + "body{margin:0;padding:18px;font-family:system-ui,-apple-system,'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif;"
+      + "font-size:15px;line-height:1.6;color:#16283f;"
+      + "background:#f4f6fa radial-gradient(#d3dce9 1.1px,transparent 1.2px);background-size:18px 18px}"
+      + "button,input,select,textarea{font:inherit}"
+      + ".hint{margin:14px 0 0;font-size:13px;color:#5b6b82}"
+      + ":focus-visible{outline:3px solid #2f5fd0;outline-offset:2px}"
+      + "</style></head><body>" + item.preview + "</body></html>";
+    previewBlock.append(pHead, frame);
+  }
+
+  const codeBlock = document.createElement("div");
+  codeBlock.className = "code-block";
+  const codeHead = document.createElement("div");
+  codeHead.className = "code-head";
+  const lang = document.createElement("span");
+  lang.className = "lang";
+  lang.textContent = item.lang;
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.className = "copy-btn";
+  copyBtn.dataset.action = "copy";
+  copyBtn.textContent = "コードをコピー";
+  copyBtn.setAttribute("aria-label", `「${item.title}」のコードをコピー`);
+  codeHead.append(lang, copyBtn);
+  const pre = document.createElement("pre");
+  const code = document.createElement("code");
+  code.textContent = item.code;
+  pre.appendChild(code);
+  codeBlock.append(codeHead, pre);
+
+  const note = document.createElement("p");
+  note.className = "note";
+  const noteLabel = document.createElement("b");
+  noteLabel.textContent = "注意:";
+  note.append(noteLabel, document.createTextNode(item.note));
+
+  article.append(head, meta, desc, ...(previewBlock ? [previewBlock] : []), codeBlock, note);
+  return article;
+}
+
+function render() {
+  const visible = allItems.filter(matches);
+  const container = $("entries");
+  container.textContent = "";
+  const fragment = document.createDocumentFragment();
+  for (const item of visible) fragment.appendChild(renderEntry(item));
+  container.appendChild(fragment);
+  $("emptyState").hidden = visible.length > 0;
+  $("resultLine").innerHTML = "";
+  const strong = document.createElement("b");
+  strong.textContent = visible.length;
+  $("resultLine").append(strong, document.createTextNode(` / ${allItems.length} 件を表示中`));
+  $("statFavs").textContent = favs.size;
+  const filtered = state.query || state.category !== "すべて" ||
+    state.level !== "すべて" || state.favOnly;
+  $("clearBtn").hidden = !filtered;
+}
+
+function clearFilters() {
+  state.query = ""; state.category = "すべて";
+  state.level = "すべて"; state.favOnly = false;
+  $("searchInput").value = "";
+  $("favOnlyBtn").setAttribute("aria-pressed", "false");
+  buildCategoryList(); buildLevelRow(); render();
+}
+
+/* ---------- イベント（委譲） ---------- */
+$("catList").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-category]");
+  if (!btn) return;
+  state.category = btn.dataset.category;
+  buildCategoryList(); render();
+});
+$("levelRow").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-level]");
+  if (!btn) return;
+  state.level = btn.dataset.level;
+  buildLevelRow(); render();
+});
+$("favOnlyBtn").addEventListener("click", () => {
+  state.favOnly = !state.favOnly;
+  $("favOnlyBtn").setAttribute("aria-pressed", String(state.favOnly));
+  render();
+});
+$("searchInput").addEventListener("input", (e) => {
+  state.query = e.target.value.trim();
+  render();
+});
+$("clearBtn").addEventListener("click", clearFilters);
+$("emptyClearBtn").addEventListener("click", clearFilters);
+
+async function copyCode(item, button) {
+  const original = "コードをコピー";
+  try {
+    await navigator.clipboard.writeText(item.code);
+  } catch {
+    const ta = document.createElement("textarea");
+    ta.value = item.code;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    ta.remove();
+  }
+  button.textContent = "コピーしました";
+  showToast(`「${item.title}」のコードをコピーしました`);
+  setTimeout(() => { button.textContent = original; }, 1600);
+}
+
+$("entries").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const title = btn.closest(".entry")?.dataset.title;
+  const item = allItems.find((i) => i.title === title);
+  if (!item) return;
+  if (btn.dataset.action === "copy") copyCode(item, btn);
+  if (btn.dataset.action === "fav") {
+    if (favs.has(title)) { favs.delete(title); showToast("お気に入りから外しました"); }
+    else { favs.add(title); showToast("お気に入りに入れました"); }
+    saveFavs();
+    render();
+  }
+});
+
+/* ---------- キーボード ---------- */
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement?.tagName;
+  const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  if (e.key === "/" && !typing) {
+    e.preventDefault();
+    $("searchInput").focus();
+    $("searchInput").select();
+  }
+  if (e.key === "Escape" && document.activeElement === $("searchInput")) {
+    if ($("searchInput").value) { clearFilters(); }
+    $("searchInput").blur();
+  }
+});
+
+/* ---------- 初期化 ---------- */
+$("statTotal").textContent = allItems.length;
+$("statCats").textContent = CATEGORIES.length;
+buildCategoryList();
+buildLevelRow();
+render();
+</script>
+</body>
+</html>
