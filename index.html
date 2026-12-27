@@ -470,6 +470,54 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "false を返しても「処理しなかった」にはならない——false を含む何らかの値を返すと、ゲーム本来のコマンド（/spawn 等）が止まってしまう。管理者モードのスタッフのコマンドは World Code には届かない。",
     "desc": "「/heal」のような自作コマンドは World Code の playerCommand(playerId, command) で受ける。command はスラッシュなしの文字列。自分で処理したら true を返し、関係ないコマンドでは何も返さない（undefined のまま）。合言葉をチャットで受けたいときは onPlayerChat(playerId, chatMessage, channelName) で、false を返すとその発言自体を全体に流さずに済む。"
+   },
+   {
+    "title": "ダメージ調整: onPlayerDamagingOtherPlayer は止めるか数値で上書き",
+    "tags": [
+     "bloxd",
+     "onPlayerDamagingOtherPlayer",
+     "preventDamage",
+     "combat"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 同じチーム同士は無効、素手は半分、それ以外は通常\nconst teamOf = {}; // playerId -> \"red\" | \"blue\"（参加時に振る）\nfunction onPlayerDamagingOtherPlayer(attackingPlayer, damagedPlayer, damageDealt, withItem) {\n  if (teamOf[attackingPlayer] && teamOf[attackingPlayer] === teamOf[damagedPlayer]) {\n    return \"preventDamage\";\n  }\n  if (withItem === \"Hand\") return damageDealt * 0.5;\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "攻撃した人が退出済み（置いたトゲ等）のとき attackingPlayer は被害者自身になり、本当の攻撃者は damagerDbId でしか分からない。bodyPartHit は近接ではクライアント申告でサーバー未検証（2026-12-23公式変更）なので、大きな報酬の判定材料にしない。",
+    "desc": "対人ダメージのルール（安全地帯・チーム内無効・武器ごとの倍率）は、ダメージが確定する前の onPlayerDamagingOtherPlayer(attackingPlayer, damagedPlayer, damageDealt, withItem, bodyPartHit, damagerDbId, damageInfo) で決める。\"preventDamage\" を返せば無効化、数値を返せばそのダメージ量に置き換わり、何も返さなければ通常通り。モブ相手は onPlayerDamagingMob / onMobDamagingPlayer が同じ返し方をする。"
+   },
+   {
+    "title": "長押し連打: onPlayerAltAction は自分で間引く",
+    "tags": [
+     "bloxd",
+     "onPlayerAltAction",
+     "debounce",
+     "interaction"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 金ブロックを右クリックで1個もらえるが、1秒に1回まで\nlet nowMs = 0;\nconst lastGive = {};\nfunction tick(ms) { nowMs += ms; }\nfunction onPlayerAltAction(playerId, x, y, z, block) {\n  if (block !== \"Block of Gold\") return;\n  if (nowMs - (lastGive[playerId] ?? -1000) < 1000) return;\n  lastGive[playerId] = nowMs;\n  api.giveItem(playerId, \"Block of Gold\", 1);\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "対象ブロックが無いとき座標は undefined で block は \"Air\"。左クリック（振る）はここには来ないので、誤爆させたくない仕掛けはこのコールバック側に置く。アイテム名は公式の正確な文字列で書く。",
+    "desc": "右クリック／Eキー／モバイルタップの「意図して押す」操作は onPlayerAltAction(playerId, x, y, z, block, targetEId)。ただし押し続けると約50〜150ms間隔で繰り返し呼ばれるので、アイテム付与・課金・会話進行のような冪等でない処理は、プレイヤーごとの最終実行時刻を持って間引く。時刻は tick の経過msを積算して作る（setTimeoutは使えない）。"
+   },
+   {
+    "title": "落ちても守る: setCallbackValueFallback で失敗時の返り値を決める",
+    "tags": [
+     "bloxd",
+     "setCallbackValueFallback",
+     "fail-closed",
+     "protection"
+    ],
+    "level": "工房流儀",
+    "lang": "js",
+    "code": "// World Code の冒頭: 判定が落ちたら「止める」側に倒す\napi.setCallbackValueFallback(\"onPlayerAttemptChangeBlock\", \"preventChange\");\napi.setCallbackValueFallback(\"onPlayerDamagingOtherPlayer\", \"preventDamage\");",
+    "preview": "",
+    "preview_height": 180,
+    "note": "これは例外時の保険であって、判定ロジック自体の代わりにはならない。フォールバックが効いた状態は静かに「全部止まる」形で現れるので、保護エリア外でも変更できなくなったらまずコールバックのエラーログを見る。",
+    "desc": "保護系コールバックが例外で落ちると、返り値が無い扱いになって「許可」側に倒れかねない。api.setCallbackValueFallback(\"コールバック名\", 既定値) を先に登録しておくと、そのコールバックが例外を投げたとき既定値が返る。建築保護なら \"preventChange\"、ダメージ無効化なら \"preventDamage\" と、失敗時は閉じる側（fail closed）に倒す。"
    }
   ]
  }
