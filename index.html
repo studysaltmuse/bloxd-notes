@@ -401,7 +401,7 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     ],
     "level": "応用",
     "lang": "js",
-    "code": "let ticks = 0;\nfunction tick() {\n  ticks++;\n  if (ticks % 200 === 0) api.broadcastMessage(\"10秒たちました\");\n}\nfunction onPlayerJoin(playerId) {\n  api.sendMessage(playerId, \"ようこそ！\");\n}",
+    "code": "let sinceLast = 0;\nfunction tick(ms) {           // tick は毎秒20回、ms は前回からの経過ミリ秒\n  sinceLast += ms;\n  if (sinceLast >= 10000) {\n    sinceLast -= 10000;\n    api.broadcastMessage(\"10秒たちました\");\n  }\n}\nfunction onPlayerJoin(playerId) {\n  api.sendMessage(playerId, \"ようこそ！\");\n}",
     "preview": "",
     "preview_height": 180,
     "note": "ブラウザの window / document は無い（サンドボックス実行）。使えるのは JavaScript 本体と api だけ。コールバック名は公式 CALLBACKS.md で確認する。",
@@ -422,6 +422,54 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "1つのコードブロックに入る文字数には上限がある。長くなったら World Code に本体を置き、ブロックは呼び出しだけにする。",
     "desc": "コードブロックの let / const は実行のたびに初期化される。「何回押されたか」のような状態は、ブロック付随データ（setBlockData）や World Code 側の変数に置く。長いコードは即時関数で包むと変数の衝突を避けられる。"
+   },
+   {
+    "title": "踏むと発動: onBlockStandStart で加速床・ジャンプ台",
+    "tags": [
+     "bloxd",
+     "onBlockStandStart",
+     "applyEffect",
+     "world-code"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 金ブロックを踏むと10秒加速、ダイヤブロックで跳ぶ\nfunction onBlockStandStart(playerId, x, y, z, blockName) {\n  if (blockName === \"Block of Gold\") {\n    api.applyEffect(playerId, \"Speed\", 10000, { inbuiltLevel: 1 });\n  } else if (blockName === \"Block of Diamond\") {\n    api.setVelocity(playerId, 0, 12, 0);\n  }\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "乗り続けている間ずっと呼ばれるのは onBlockStand のほう。Start/Stop を対で使うときは順序に注意——隣のブロックへ移ると新しい Start が古い Stop より先に来るので、Stop 側で blockName を確かめずに効果を消すと、踏み替えた瞬間に打ち消してしまう。",
+    "desc": "クリックではなく「踏んだら」で仕掛けを作るなら World Code の onBlockStandStart(playerId, x, y, z, blockName)。そのブロックに入った瞬間に1回だけ呼ばれるので、特定ブロックを加速床やジャンプ台にできる。効果は api.applyEffect(playerId, \"Speed\", ミリ秒, { inbuiltLevel: 1 })。"
+   },
+   {
+    "title": "建築保護: onPlayerAttemptChangeBlock で範囲を守る",
+    "tags": [
+     "bloxd",
+     "onPlayerAttemptChangeBlock",
+     "preventChange",
+     "protection"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: x 0..10, z 0..10 の範囲は誰も変更できない\nfunction onPlayerAttemptChangeBlock(playerId, x, y, z, fromBlock, toBlock) {\n  if (x >= 0 && x <= 10 && z >= 0 && z <= 10) {\n    api.sendMessage(playerId, \"ここは保護エリアです\");\n    return \"preventChange\";\n  }\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "判定の中で報酬付与や課金をしないこと（設置の検証は複数回走る場合があると公式が警告している）。確定後の通知が欲しいときは onPlayerChangeBlock（こちらも \"preventChange\" / \"preventDrop\" を返せる）。",
+    "desc": "ロビーやスタート地点を壊されないようにするには、変更が確定する前の onPlayerAttemptChangeBlock(playerId, x, y, z, fromBlock, toBlock, ...) で判定し、\"preventChange\" を返す。置くときは fromBlock が \"Air\"、壊すときは toBlock が \"Air\" になるので、設置だけ・破壊だけの禁止も書き分けられる。"
+   },
+   {
+    "title": "自作コマンド: playerCommand は処理したら true、しなければ何も返さない",
+    "tags": [
+     "bloxd",
+     "playerCommand",
+     "onPlayerChat",
+     "commands"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: /heal で回復、/spawn など他はゲーム本体に任せる\nfunction playerCommand(playerId, command) {\n  if (command === \"heal\") {\n    api.setHealth(playerId, 100);\n    api.sendMessage(playerId, \"回復しました\", { color: \"green\" });\n    return true;\n  }\n  // ここで何も返さないのが大事\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "false を返しても「処理しなかった」にはならない——false を含む何らかの値を返すと、ゲーム本来のコマンド（/spawn 等）が止まってしまう。管理者モードのスタッフのコマンドは World Code には届かない。",
+    "desc": "「/heal」のような自作コマンドは World Code の playerCommand(playerId, command) で受ける。command はスラッシュなしの文字列。自分で処理したら true を返し、関係ないコマンドでは何も返さない（undefined のまま）。合言葉をチャットで受けたいときは onPlayerChat(playerId, chatMessage, channelName) で、false を返すとその発言自体を全体に流さずに済む。"
    }
   ]
  }
@@ -609,7 +657,8 @@ function renderEntry(item) {
       + "button,input,select,textarea{font:inherit}"
       + ".hint{margin:14px 0 0;font-size:13px;color:#5b6b82}"
       + ":focus-visible{outline:3px solid #2f5fd0;outline-offset:2px}"
-      + "</style></head><body>" + item.preview + "</body></html>";
+      + "</style></head><body>" + item.preview + "<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body></html>";
     previewBlock.append(pHead, frame);
   }
 
