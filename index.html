@@ -518,6 +518,55 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "これは例外時の保険であって、判定ロジック自体の代わりにはならない。フォールバックが効いた状態は静かに「全部止まる」形で現れるので、保護エリア外でも変更できなくなったらまずコールバックのエラーログを見る。",
     "desc": "保護系コールバックが例外で落ちると、返り値が無い扱いになって「許可」側に倒れかねない。api.setCallbackValueFallback(\"コールバック名\", 既定値) を先に登録しておくと、そのコールバックが例外を投げたとき既定値が返る。建築保護なら \"preventChange\"、ダメージ無効化なら \"preventDamage\" と、失敗時は閉じる側（fail closed）に倒す。"
+   },
+   {
+    "title": "リスポーン地点: onRespawnRequest は座標を返すだけにする",
+    "tags": [
+     "bloxd",
+     "onRespawnRequest",
+     "respawn",
+     "world-code"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: チームごとのスポーン地点へ戻す\nconst teamOf = {}; // playerId -> \"red\" | \"blue\"（参加時に振る）\nconst spawnOf = { red: [-20.5, 5, 0.5], blue: [20.5, 5, 0.5] };\nfunction onRespawnRequest(playerId) {\n  return spawnOf[teamOf[playerId]] ?? [0.5, 5, 0.5];\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "座標はブロックの中心（+0.5）に寄せると壁へのめり込みを避けやすい。スポーン地点そのものが保護エリアや安全地帯と重なっているか、ダメージ無効化の範囲と合わせて確認する。",
+    "desc": "死んだ人の戻り先は World Code の onRespawnRequest(playerId) で決める。座標 [x, y, z] を返せばそこへ、何も返さなければ既定の [0, 0, 0] へ戻る。チーム戦なら参加時に振ったチームごとのスポーン座標を引くだけでよい。true を返すと「自分で処理する」扱いになるが、非同期処理の間その人は死んだ場所に残るので、落としたアイテムを拾い直したり戦っていた相手を殴れたりする。座標を返せるなら true は使わない。"
+   },
+   {
+    "title": "退出時の後片付け: onPlayerLeave でプレイヤー別マップを消す",
+    "tags": [
+     "bloxd",
+     "onPlayerLeave",
+     "cleanup",
+     "state"
+    ],
+    "level": "工房流儀",
+    "lang": "js",
+    "code": "// World Code: 参加で作った状態は退出で消す\nconst teamOf = {};\nconst lastGive = {};\nfunction onPlayerLeave(playerId, serverIsShuttingDown) {\n  delete teamOf[playerId];\n  delete lastGive[playerId];\n  if (!serverIsShuttingDown) {\n    api.broadcastMessage(\"1人退出しました\");\n  }\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "serverIsShuttingDown が true のときはサーバー終了中なので、全体アナウンスのような「まだ遊んでいる人向け」の処理は省く。消し忘れは静かに溜まるだけなので、playerId キーのマップを新しく作ったら同じ場所で退出時の削除も書く。",
+    "desc": "チーム表や間引き用の最終実行時刻など、playerId をキーにしたマップは、放っておくと退出した人の分が溜まり続ける。onPlayerLeave(playerId, serverIsShuttingDown) でその人のキーを全部消す。参加時に作るマップと退出時に消すマップを対で管理すると、長時間のロビーでも古い状態が新しい参加者に化けて出てこない。"
+   },
+   {
+    "title": "アイテム交換: 在庫確認→徴収→付与の順で、無限在庫は負数",
+    "tags": [
+     "bloxd",
+     "getInventoryItemAmount",
+     "removeItemName",
+     "giveItem",
+     "economy"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// コードブロック: 金ブロック3個 → ダイヤブロック1個\nconst have = api.getInventoryItemAmount(myId, \"Block of Gold\");\nif (have >= 0 && have < 3) {\n  api.sendMessage(myId, \"金ブロックが3個必要です（今 \" + have + \" 個）\");\n} else {\n  if (have >= 0) api.removeItemName(myId, \"Block of Gold\", 3);\n  api.giveItem(myId, \"Block of Diamond\", 1);\n  api.sendMessage(myId, \"交換しました\");\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "長押し連打でこのブロックが繰り返し実行されると、所持分だけ一気に交換されてしまう。意図しない連打を避けたい店は onPlayerAltAction 側で間引くか、1回の交換で済む設計にする。",
+    "desc": "「金ブロック3個とダイヤ1個を交換」のような店は、api.getInventoryItemAmount(playerId, \"アイテム名\") で所持数を確認し、足りたら api.removeItemName(playerId, 名前, 個数) で徴収してから api.giveItem で渡す。順序を逆にすると、徴収に失敗したときに渡した分だけ残る。所持数が負数のときは無限在庫（クリエイティブ等）なので、不足として弾かない。"
    }
   ]
  }
