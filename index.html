@@ -567,6 +567,54 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "長押し連打でこのブロックが繰り返し実行されると、所持分だけ一気に交換されてしまう。意図しない連打を避けたい店は onPlayerAltAction 側で間引くか、1回の交換で済む設計にする。",
     "desc": "「金ブロック3個とダイヤ1個を交換」のような店は、api.getInventoryItemAmount(playerId, \"アイテム名\") で所持数を確認し、足りたら api.removeItemName(playerId, 名前, 個数) で徴収してから api.giveItem で渡す。順序を逆にすると、徴収に失敗したときに渡した分だけ残る。所持数が負数のときは無限在庫（クリエイティブ等）なので、不足として弾かない。"
+   },
+   {
+    "title": "踏み替えの順序: onBlockStandStop は新しい Start の後に来る",
+    "tags": [
+     "bloxd",
+     "onBlockStandStart",
+     "onBlockStandStop",
+     "order"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 加速床の上だけ速くする（踏み替えで消えない形）\nconst onPad = {}; // playerId -> 乗っている加速床のキー\nfunction onBlockStandStart(playerId, x, y, z, blockName) {\n  if (blockName !== \"Block of Gold\") return;\n  onPad[playerId] = x + \",\" + y + \",\" + z;\n  // ここで速度倍率などを付ける\n}\nfunction onBlockStandStop(playerId, x, y, z, blockName) {\n  if (onPad[playerId] !== x + \",\" + y + \",\" + z) return; // 既に別の床へ移っている\n  delete onPad[playerId];\n  // ここで速度倍率などを戻す\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "同じ種類の床が並ぶコースでは blockName の一致だけでは足りず、座標まで比べる必要がある。退出時の後片付け（onPlayerLeave）でも onPad のキーを消す。",
+    "desc": "加速床やジャンプ台のような「乗っている間だけ効く」仕掛けは onBlockStandStart で付け、onBlockStandStop で外す。ただしブロックから隣のブロックへ踏み替えると、新しいブロックの Start が先に呼ばれ、古いブロックの Stop が後に呼ばれる。Stop 側で無条件に効果を外すと、踏み替えた先で付けたばかりの効果をその場で消してしまう。Stop では blockName（または座標）が「外すべき対象」と一致するときだけ外す。"
+   },
+   {
+    "title": "チームチャット: onPlayerChat は全員分のキーを返す",
+    "tags": [
+     "bloxd",
+     "onPlayerChat",
+     "team-chat",
+     "getPlayerIds"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 「!team 」で始まる発言は味方だけに届ける\nconst teamOf = {}; // playerId -> \"red\" | \"blue\"（参加時に振る）\nfunction onPlayerChat(playerId, chatMessage, channelName) {\n  if (!chatMessage.startsWith(\"!team \")) return; // 通常チャットはそのまま\n  const mine = teamOf[playerId];\n  const to = {};\n  for (const id of api.getPlayerIds()) {\n    to[id] = teamOf[id] === mine ? {} : false;\n  }\n  return to;\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "prefixContent の書式が不正だと返り値全体が無効になり全員に届く。chatContent は World Code からは指定できず無視されるので、本文の書き換えには使えない。",
+    "desc": "onPlayerChat(playerId, chatMessage, channelName) は返り値で届く相手を決められる。false や null で全体への放送を止め、playerId をキーにしたオブジェクトを返すと相手ごとに届く／届かないを選べる。落とし穴は、キーに書かなかった人も「届かない」側になること。チームチャットでは api.getPlayerIds() で全員を列挙し、味方には {}（届く）、相手には false を明示する。"
+   },
+   {
+    "title": "死なせない・落とさせない: preventDeath と keepInventory の使い分け",
+    "tags": [
+     "bloxd",
+     "onAttemptKillPlayer",
+     "keepInventory",
+     "preventDeath"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 対人・対モブのどちらで死んでも持ち物を落とさない\nfunction onPlayerKilledOtherPlayer(attackingPlayer, killedPlayer, damageDealt, withItem) {\n  return \"keepInventory\";\n}\nfunction onMobKilledPlayer(attackingMob, killedPlayer, damageDealt, withItem) {\n  return \"keepInventory\";\n}\n// 安全地帯では死亡自体を止める場合:\n// function onAttemptKillPlayer(killedPlayer, attackingLifeform) {\n//   if (inSafeZone(killedPlayer)) return \"preventDeath\";\n// }",
+    "preview": "",
+    "preview_height": 180,
+    "note": "keepInventory が用意されているのは上記2つのコールバック。落下などの死に方まで守りたい設計では、preventDeath 側で受けるか、死因を分けて確認する。",
+    "desc": "「死んでも持ち物を落とさない」と「そもそも死なせない」は別のコールバックで受ける。onAttemptKillPlayer(killedPlayer, attackingLifeform) で \"preventDeath\" を返すと死亡自体を止められる（安全地帯やチュートリアル向け）。死亡は認めて所持品だけ守るなら、対人の onPlayerKilledOtherPlayer と対モブの onMobKilledPlayer で \"keepInventory\" を返す。どちらか片方だけ書くと、もう一方の死に方では落としてしまう。"
    }
   ]
  }
