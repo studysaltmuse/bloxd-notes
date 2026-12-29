@@ -621,6 +621,56 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "keepInventory が用意されているのは上記2つのコールバック。落下などの死に方まで守りたい設計では、preventDeath 側で受けるか、死因を分けて確認する。",
     "desc": "「死んでも持ち物を落とさない」と「そもそも死なせない」は別のコールバックで受ける。onAttemptKillPlayer(killedPlayer, attackingLifeform) で \"preventDeath\" を返すと死亡自体を止められる（安全地帯やチュートリアル向け）。死亡は認めて所持品だけ守るなら、対人の onPlayerKilledOtherPlayer と対モブの onMobKilledPlayer で \"keepInventory\" を返す。どちらか片方だけ書くと、もう一方の死に方では落としてしまう。"
+   },
+   {
+    "title": "クラフト制限: onPlayerAttemptCraft は preventCraft、回数は craftTimes で数える",
+    "tags": [
+     "bloxd",
+     "onPlayerAttemptCraft",
+     "preventCraft",
+     "onPlayerCraft",
+     "crafting"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: ダイヤ系は解放前は作れない。作った総数は確定後で数える\nconst unlocked = {}; // playerId -> true（クエスト達成で立てる）\nconst crafted = {};  // playerId -> 累計\nfunction onPlayerAttemptCraft(playerId, itemName, craftingIdx, craftTimes) {\n  if (itemName.includes(\"Diamond\") && !unlocked[playerId]) {\n    api.sendMessage(playerId, \"ダイヤの道具はクエスト達成後に作れます\");\n    return \"preventCraft\";\n  }\n}\nfunction onPlayerCraft(playerId, itemName, craftingIdx, recipe, craftTimes) {\n  crafted[playerId] = (crafted[playerId] ?? 0) + craftTimes;\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "Attempt 側で数えると、止めた分や失敗した分まで実績に入ってしまう。判定は Attempt、記録は確定後の onPlayerCraft、と役割を分ける。craftingIdx はそのアイテムのレシピ一覧の何番目かで、同じ物でも材料違いのレシピを区別できる。",
+    "desc": "特定アイテムの作成を止める（進行度で解放する、対戦中に作らせない）なら、確定前の onPlayerAttemptCraft(playerId, itemName, craftingIdx, craftTimes) で \"preventCraft\" を返す。craftTimes は Shift 押しなどで一度に何回分のレシピを回すかで、1回だけ呼ばれるわけではない。実績やクエストの「○個作った」は確定後の onPlayerCraft 側で craftTimes を足して数える。"
+   },
+   {
+    "title": "チェストの施錠: onPlayerAttemptOpenChest で座標と種類を見る",
+    "tags": [
+     "bloxd",
+     "onPlayerAttemptOpenChest",
+     "preventOpen",
+     "chest",
+     "protection"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 登録した座標のチェストは所有者だけ開けられる\nconst chestOwner = { \"10,5,10\": null }; // \"x,y,z\" -> playerId（設置時に登録）\nfunction onPlayerAttemptOpenChest(playerId, x, y, z, isMoonstoneChest, isIronChest) {\n  const key = x + \",\" + y + \",\" + z;\n  if (key in chestOwner && chestOwner[key] !== playerId) {\n    api.sendMessage(playerId, \"このチェストは施錠されています\");\n    return \"preventOpen\";\n  }\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "ムーンストーンチェストは個人用なので、座標での所有者判定とは分けて扱う（isMoonstoneChest のときは素通しが無難）。開けた後の通知が欲しいときは onPlayerOpenedChest、出し入れの監視は onChestUpdated（こちらはムーンストーンだと座標が null）。",
+    "desc": "宝箱や拠点のチェストを他人に開けさせないなら、開く前の onPlayerAttemptOpenChest(playerId, x, y, z, isMoonstoneChest, isIronChest) で \"preventOpen\" を返す。座標で「どのチェストか」を特定できるので、所有者マップ（座標キー → playerId）と照合すれば個人ロッカーになる。isMoonstoneChest / isIronChest で種類も分かる。"
+   },
+   {
+    "title": "ドロップ制御: preventDrop と allowButNoDroppedItemCreated の違い",
+    "tags": [
+     "bloxd",
+     "onPlayerDropItem",
+     "preventDrop",
+     "inventory"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 金の鍵は捨てられない、その他のドロップは地面に残さない\nfunction onPlayerDropItem(playerId, x, y, z, itemName, itemAmount, fromIdx) {\n  if (itemName === \"Gold Key\") { // アイテム名は自分のワールドの正確な文字列で\n    api.sendMessage(playerId, \"それは捨てられません\");\n    return \"preventDrop\";\n  }\n  return \"allowButNoDroppedItemCreated\";\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "コールバック内で api.setItemSlot を触ると、元のスロット（fromIdx）の扱いが変わる公式仕様がある（ドロップ開始時と違う物が入っていればそのまま残る）。スロットを書き換える設計では、ドロップが二重に消えたり増えたりしないか実機で確かめる。",
+    "desc": "クエストアイテムを捨てさせない、あるいは捨てた物を地面に残さない、は onPlayerDropItem(playerId, x, y, z, itemName, itemAmount, fromIdx) の返り値で書き分ける。\"preventDrop\" はドロップ自体を止める（手元に残る）。\"allowButNoDroppedItemCreated\" は手元からは消えるが地面にアイテムが生成されない（ゴミ箱・消去用）。ロビーで物が散らかるのを防ぐなら後者、貴重品を守るなら前者。"
    }
   ]
  }
