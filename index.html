@@ -679,6 +679,38 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "コールバック内で api.setItemSlot を触ると、元のスロット（fromIdx）の扱いが変わる公式仕様がある（ドロップ開始時と違う物が入っていればそのまま残る）。スロットを書き換える設計では、ドロップが二重に消えたり増えたりしないか実機で確かめる。",
     "desc": "クエストアイテムを捨てさせない、あるいは捨てた物を地面に残さない、は onPlayerDropItem(playerId, x, y, z, itemName, itemAmount, fromIdx) の返り値で書き分ける。\"preventDrop\" はドロップ自体を止める（手元に残る）。\"allowButNoDroppedItemCreated\" は手元からは消えるが地面にアイテムが生成されない（ゴミ箱・消去用）。ロビーで物が散らかるのを防ぐなら後者、貴重品を守るなら前者。"
+   },
+   {
+    "title": "収集クエスト: onPlayerPickedUpItem は個数で数え、捨て直しを塞ぐ",
+    "tags": [
+     "bloxd",
+     "onPlayerPickedUpItem",
+     "quest",
+     "inventory"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 金ブロックを拾うたびにポイント化し、10点で達成\nconst points = {}; // playerId -> 累計\nfunction onPlayerPickedUpItem(playerId, itemName, itemAmount) {\n  if (itemName !== \"Block of Gold\") return;\n  points[playerId] = (points[playerId] ?? 0) + itemAmount;\n  api.removeItemName(playerId, \"Block of Gold\", itemAmount); // 手元に残さない\n  api.sendMessage(playerId, \"収集 \" + points[playerId] + \" / 10\");\n  if (points[playerId] >= 10) api.sendMessage(playerId, \"クエスト達成！\");\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "徴収する設計では、もともと持っていた分と拾った分が混ざる。クエスト開始時に所持数を記録するか、対象アイテムを専用名にして混入を防ぐ。退出時の後片付け（onPlayerLeave）で points のキーも消す。",
+    "desc": "「金のブロックを10個拾う」のような収集クエストは、確定後の onPlayerPickedUpItem(playerId, itemName, itemAmount, itemEntityId) で数える。1回の拾得で複数個まとめて入ることがあるので、回数ではなく itemAmount を足す。落とし穴は、拾った物を捨てて拾い直すと何度でも数えられること。クエスト対象は onPlayerDropItem 側で \"preventDrop\" にするか、拾った時点で徴収してポイント化する設計にすると、捨て直し稼ぎが成立しない。"
+   },
+   {
+    "title": "スロット固定: onPlayerSelectInventorySlot は自分の変更でも呼ばれる",
+    "tags": [
+     "bloxd",
+     "onPlayerSelectInventorySlot",
+     "setSelectedInventorySlotI",
+     "loop"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: スロット9は選べず、選んだらスロット0へ戻す\nconst forcing = {}; // playerId -> 自分で設定中か\nfunction onPlayerSelectInventorySlot(playerId, slotIndex) {\n  if (forcing[playerId]) { forcing[playerId] = false; return; }\n  if (slotIndex !== 9) return;\n  forcing[playerId] = true;\n  api.setSelectedInventorySlotI(playerId, 0);\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "ガードは「次の1回だけ無視」なので、設定が反映されずコールバックが来なかった場合に次の正規の選択まで無視してしまう。固定先が現在のスロットと同じときは設定自体を呼ばない等、来ない場合の前提を実機で確かめる。退出時に forcing のキーも消す。",
+    "desc": "「このスロットは選べない」「武器スロットに固定する」のような制御は onPlayerSelectInventorySlot(playerId, slotIndex) で受ける。落とし穴は、コールバックの中で api.setSelectedInventorySlotI を呼んで選び直させると、その変更でも同じコールバックが後から呼ばれて無限ループになり得ること（公式が明記）。自分で設定した直後の1回を無視するガードフラグをプレイヤーごとに持つ。"
    }
   ]
  }
