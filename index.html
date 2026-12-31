@@ -711,6 +711,57 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "ガードは「次の1回だけ無視」なので、設定が反映されずコールバックが来なかった場合に次の正規の選択まで無視してしまう。固定先が現在のスロットと同じときは設定自体を呼ばない等、来ない場合の前提を実機で確かめる。退出時に forcing のキーも消す。",
     "desc": "「このスロットは選べない」「武器スロットに固定する」のような制御は onPlayerSelectInventorySlot(playerId, slotIndex) で受ける。落とし穴は、コールバックの中で api.setSelectedInventorySlotI を呼んで選び直させると、その変更でも同じコールバックが後から呼ばれて無限ループになり得ること（公式が明記）。自分で設定した直後の1回を無視するガードフラグをプレイヤーごとに持つ。"
+   },
+   {
+    "title": "永続化: setPlayerDbValue は文字列か数値だけ、保存は doPeriodicSave で",
+    "tags": [
+     "bloxd",
+     "setPlayerDbValue",
+     "getPlayerDbValue",
+     "doPeriodicSave",
+     "persistence"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 進捗はメモリで持ち、doPeriodicSave でまとめて永続化する\nconst progress = {}; // playerId -> { wins: number }\nfunction onPlayerJoin(playerId) {\n  const raw = api.getPlayerDbValue(playerId, \"progress_v1\");\n  let wins = 0;\n  if (typeof raw === \"string\") {\n    try { const p = JSON.parse(raw); if (Number.isFinite(p.wins)) wins = Math.max(0, Math.floor(p.wins)); } catch (e) {}\n  }\n  progress[playerId] = { wins };\n}\nfunction doPeriodicSave() {\n  for (const playerId of Object.keys(progress)) {\n    api.setPlayerDbValue(playerId, \"progress_v1\", JSON.stringify(progress[playerId]));\n  }\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "カスタムゲームでは全バリエーション（ハブと各モード）で共有される。モードごとに分けたい値はキーにバリエーション名を含める。退出時（onPlayerLeave）にその人の分だけ書いてからメモリを消すと、定期保存までの隙間も埋まる。",
+    "desc": "セッションやロビーを跨いで残したいプレイヤーごとの進捗は api.setPlayerDbValue(playerId, key, value) / api.getPlayerDbValue(playerId, key) で持つ。value は文字列か数値だけなので、複合データは JSON 文字列にして入れる。未設定のキーは null が返るので、読む側は型と範囲を検証してから使う（古い形式が残っている前提）。保存のタイミングは、変更のたびに書くより、メモリ上の値を正として doPeriodicSave（ときどき呼ばれる保存用コールバック）でまとめて書く方が安全で、正常終了時にも保存されるが、異常終了時の巻き戻りを小さくできる。"
+   },
+   {
+    "title": "チャンク読み込みで地形を変えない: onChunkLoaded の setBlock は同期ずれ",
+    "tags": [
+     "bloxd",
+     "onChunkLoaded",
+     "setBlock",
+     "tick",
+     "desync"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: onChunkLoaded では積むだけ、変更は tick で\nconst pendingChunks = [];\nfunction onChunkLoaded(chunkId, chunk, wasPersistedChunk) {\n  if (!wasPersistedChunk) pendingChunks.push(chunkId); // 新規生成チャンクだけ後処理\n}\nfunction tick(ms) {\n  const chunkId = pendingChunks.shift();\n  if (!chunkId) return;\n  // ここで通常のAPIで地形を整える（座標は chunkId から求める等）\n  api.log(\"chunk ready: \" + chunkId);\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "1ティックに全部処理すると重いチャンク生成直後に処理が固まる。shift で1件ずつ、あるいは上限件数を決めて少しずつ捌く。wasPersistedChunk が true の既存地形を毎回書き換えると、プレイヤーの建築を壊す事故になる。",
+    "desc": "onChunkLoaded(chunkId, chunk, wasPersistedChunk) はチャンクが初めて読み込まれたときに呼ばれるが、この中で setBlock のようなチャンク変更APIを使っても永続化されず、たいていクライアントとサーバーの表示ずれ（desync）を起こす、と公式が明記している。World Code では chunk 引数も常に null。地形に手を入れたい場合は、ここでは「あとでやること」としてキューに積むだけにして、実際の変更は tick 側で通常の手順として行う。"
+   },
+   {
+    "title": "確定後の検知: onChestUpdated と onInventoryUpdated は「終わった後」",
+    "tags": [
+     "bloxd",
+     "onChestUpdated",
+     "onInventoryUpdated",
+     "chest",
+     "inventory"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 宝箱（特定座標）が更新されたら知らせる\nconst TREASURE = [10, 64, -5];\nfunction onChestUpdated(initiatorEId, isMoonstoneChest, x, y, z) {\n  if (isMoonstoneChest) return; // 座標は null。場所判定の対象外\n  if (x === TREASURE[0] && y === TREASURE[1] && z === TREASURE[2]) {\n    api.sendMessage(initiatorEId, \"宝箱の中身が変わりました\");\n  }\n}\nfunction onInventoryUpdated(playerId) {\n  // 持ち物の変化に追随する表示更新など。頻繁に呼ばれる前提で軽く保つ\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "onInventoryUpdated は引数が playerId だけで、何がどう変わったかは分からない。差分が要るなら前回の所持数を自分で持って比べる。確定後通知の中で持ち物を書き換えると再び通知が来るので、書き換える場合は再入ガードを置く。",
+    "desc": "「チェストの中身が変わったら」「持ち物が変わったら」に反応したいときは、試行を止める系ではなく確定後の onChestUpdated(initiatorEId, isMoonstoneChest, x, y, z) と onInventoryUpdated(playerId) を使う。どちらも変更が終わった後の通知なので、ここで止めることはできない（止めたいなら onPlayerAttemptOpenChest 等の試行系）。ムーンストーンチェストは場所に紐づかないので x, y, z が null になる。座標で判定するコードは isMoonstoneChest を先に見る。"
    }
   ]
  }
