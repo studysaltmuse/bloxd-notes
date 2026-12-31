@@ -762,6 +762,56 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "onInventoryUpdated は引数が playerId だけで、何がどう変わったかは分からない。差分が要るなら前回の所持数を自分で持って比べる。確定後通知の中で持ち物を書き換えると再び通知が来るので、書き換える場合は再入ガードを置く。",
     "desc": "「チェストの中身が変わったら」「持ち物が変わったら」に反応したいときは、試行を止める系ではなく確定後の onChestUpdated(initiatorEId, isMoonstoneChest, x, y, z) と onInventoryUpdated(playerId) を使う。どちらも変更が終わった後の通知なので、ここで止めることはできない（止めたいなら onPlayerAttemptOpenChest 等の試行系）。ムーンストーンチェストは場所に紐づかないので x, y, z が null になる。座標で判定するコードは isMoonstoneChest を先に見る。"
+   },
+   {
+    "title": "釣りの抽選を決める: onPlayerAttemptFish は浮きが水に入った瞬間に1回",
+    "tags": [
+     "bloxd",
+     "onPlayerAttemptFish",
+     "fishing",
+     "preventFish"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 特定の池（座標範囲）では当たりを早く、釣果を固定する\nfunction onPlayerAttemptFish(playerId, rodName, x, y, z) {\n  const inPond = x >= 10 && x <= 20 && z >= -5 && z <= 5;\n  if (!inPond) return; // 通常の抽選・遅延のまま\n  return { biteDelayMs: 1500 };\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "選ばれた釣果はその試行の間固定される。投げるたびに抽選し直すのではなく、浮きが水に入った時点で決まっている前提で設計する。釣り禁止区域は \"preventFish\" で止めるが、理由は sendMessage で別に伝える（返り値だけではプレイヤーに理由が出ない）。",
+    "desc": "onPlayerAttemptFish(playerId, rodName, x, y, z) は釣りの浮きが水に入ったときに1回だけ呼ばれる（座標はその瞬間の浮きの位置）。\"preventFish\" を返すとその釣り自体を中止でき、オブジェクトを返すと釣れる物（caughtItemName）・当たりまでの遅延（biteDelayMs）・QTEを上書きできる。caughtItemName を省くと通常の抽選のまま。既定の遅延は竿で違い、Rusty 7〜9秒、Sturdy 5〜7秒、Carbon等 2〜4秒と公式にある。場所で釣果を変えたい（深い池ほど良い物）なら、座標で判定して返す物を決める。"
+   },
+   {
+    "title": "押している長さを測る: onPlayerClick と onPlayerClickUp を対にする",
+    "tags": [
+     "bloxd",
+     "onPlayerClick",
+     "onPlayerClickUp",
+     "hold",
+     "touchscreen"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 20ティック以上押していたら長押しとして扱う\nlet tickCount = 0;\nconst pressStart = {}; // playerId -> tickCount\nfunction tick(ms) { tickCount++; }\nfunction onPlayerClick(playerId, wasAltClick) {\n  pressStart[playerId] = tickCount;\n}\nfunction onPlayerClickUp(playerId, wasAltClick) {\n  const start = pressStart[playerId];\n  delete pressStart[playerId];\n  if (start === undefined) return; // 押し始めを取りこぼした離しは無視\n  const held = tickCount - start;\n  api.sendMessage(playerId, held >= 20 ? \"長押しでした\" : \"短いクリックでした\");\n}\nfunction onPlayerLeave(playerId) { delete pressStart[playerId]; }",
+    "preview": "",
+    "preview_height": 180,
+    "note": "wasAltClick（右クリックかどうか）はタッチスクリーンでは常に false になる、と公式が明記している。重要な操作を wasAltClick の真偽に依存させるとモバイルで詰む。退出時に押し始めの記録を消さないと、押しっぱなしで抜けた人の分が残り続ける。",
+    "desc": "クリックの「押した」と「離した」は別コールバックで来る。onPlayerClick(playerId, wasAltClick, x, y, z, block, targetEId) と onPlayerClickUp（引数は同じ並び、デスクトップはマウスアップ、モバイルはタッチ終了、左右どちらの離しでも呼ばれる）を対にし、tick カウンタで間を数えると長押し判定が作れる。setTimeout が使えない環境では、この対＋tick が長押しの基本形。"
+   },
+   {
+    "title": "終わりの保存: onClose と doPeriodicSave は同じ関数を呼ぶ",
+    "tags": [
+     "bloxd",
+     "onClose",
+     "doPeriodicSave",
+     "persistence",
+     "shutdown"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 保存は1関数、定期と終了の両方から呼ぶ\nconst progress = {}; // playerId -> { wins: number }\nfunction saveAll() {\n  for (const playerId of Object.keys(progress)) {\n    api.setPlayerDbValue(playerId, \"progress_v1\", JSON.stringify(progress[playerId]));\n  }\n}\nfunction doPeriodicSave() { saveAll(); }\nfunction onClose(serverIsShuttingDown) { saveAll(); }",
+    "preview": "",
+    "preview_height": 180,
+    "note": "onClose の中では重い処理や新しいゲーム進行を始めない。閉じかけのロビーでやるのは、既にメモリにある値を書き出すことだけに絞る。serverIsShuttingDown は「サーバー自体が止まるか」の区別で、保存するかどうかを分ける理由にはならない（どちらでも保存する）。",
+    "desc": "onClose(serverIsShuttingDown) はロビーが閉じるときに呼ばれる。永続化は「ときどき呼ばれる doPeriodicSave でまとめて書く」が基本で、正常終了時にも保存されるが、異常終了時の巻き戻りを小さくするために定期保存がある、というのが公式の説明。だから保存処理は1つの関数に切り出し、doPeriodicSave と onClose の両方から呼ぶ。onClose だけに頼ると異常終了で最後の保存が来ないし、定期保存だけだと閉じる直前の変更が次の定期保存まで残る。"
    }
   ]
  }
