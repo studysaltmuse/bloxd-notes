@@ -863,6 +863,57 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "残高を直接決めたいときは setCurrencyAmount(playerId, currencyId, amount, subtext) を使う。persistent な通貨は amount と subtext がDB制限に数えられるので、subtext に長い説明を入れ続けない。金額の検証（残高不足で買わせない等）は give の負数に任せず、購入処理側で先に確かめる。",
     "desc": "独自通貨は api.setCurrency(playerId, currencyId, { amount, icon, iconColour, persistent }) でプレイヤーごとに定義してHUDに出す。amount と icon（\"coins\" のようなアイコン名）が必須で、persistent: true ならセッションをまたいで残るが、その分データベースの長さ制限を消費する。増減は api.giveCurrencyAmount(playerId, currencyId, amount)（負数で減らせる）だが、通貨がそのプレイヤーに存在しないと例外を投げると公式が明記している。だから定義は onPlayerJoin で全員に先に行い、報酬や購入の処理では「定義済み」を前提にできる順序にする。参加直後に報酬が走る経路（復帰ボーナス等）があると、定義前の give が例外で処理全体を落とす。"
+   },
+   {
+    "title": "モブ召喚は失敗する前提で: attemptSpawnMob は null を返す",
+    "tags": [
+     "bloxd",
+     "attemptSpawnMob",
+     "mob",
+     "null",
+     "recursion"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 召喚はキューに積み、null なら次回へ回す\nconst spawnQueue = []; // { mobType, x, y, z }\nfunction queueSpawn(mobType, x, y, z) { spawnQueue.push({ mobType, x, y, z }); }\nfunction tick(ms) {\n  const job = spawnQueue.shift();\n  if (!job) return;\n  const mobId = api.attemptSpawnMob(job.mobType, job.x, job.y, job.z, {});\n  if (mobId === null) spawnQueue.push(job); // 人数上限や保護区域なら後で再試行\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "再試行を無条件に積み直すと、保護区域のような恒常的な失敗でキューが回り続ける。試行回数や期限をジョブに持たせ、上限で諦めてログに残す。name を付けると頭上に名前札が出るので、ボスや案内役の区別に使える。",
+    "desc": "api.attemptSpawnMob(mobType, x, y, z, opts) はモブを置けたら MobId、置けなければ null を返す。失敗は例外ではなく通常の経路で、公式は理由として「ロビーの人数に対してモブが多すぎる」「スポーン保護のような保護区域」を挙げている。だから召喚したつもりでIDを保存したり、ウェーブの残数を減らしたりしない。null のときは次の機会に回すか、場所を変えて再試行する。opts の mobDbId は永続IDで、既に使われていると null になる（復元用の再召喚で二重に湧かないのはこのため）。もう一つの落とし穴は再帰で、spawnerId の有無で onPlayerAttemptSpawnMob か onWorldAttemptSpawnMob が呼ばれ、そのコールバックの中で attemptSpawnMob を呼ぶと無限再帰の危険があると公式が警告している。差し替えたいときはコールバック内では判定だけ返し、実際の召喚は tick 側のキューに積む。"
+   },
+   {
+    "title": "見た目の上限を数える: attemptCreateMeshEntity の予算",
+    "tags": [
+     "bloxd",
+     "attemptCreateMeshEntity",
+     "attemptCreateAudioEntity",
+     "limit",
+     "null"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 生成は null チェック必須。置いた数を数えて予算内で止める\nlet decorCount = 0;\nconst DECOR_BUDGET = 300; // 物理なし上限400のうち、音響等の余白を残す\nfunction placeDecor(type, opts, x, y, z) {\n  if (decorCount >= DECOR_BUDGET) return null;\n  const eId = api.attemptCreateMeshEntity(type, opts, \"\", null, null);\n  if (eId === null) return null; // 予算切れ等。位置設定へ進まない\n  api.setPosition(eId, x, y, z); // 位置は生成後に setPosition で決める\n  decorCount++;\n  return eId;\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "物理ありの本体はメッシュがどれだけ大きくても最大25ブロック四方までで、当たり判定は widthExpandAmt / heightExpandAmt で広げた分になる。巨大な見た目にそのままの当たり判定は付かないので、壁や床はブロックで作り、メッシュは見た目に寄せる。",
+    "desc": "api.attemptCreateMeshEntity(type, opts, name, physicsOptions, initiatorId) は位置がクライアントと同期するメッシュエンティティを作り、失敗したら null を返す。上限が明記されていて、物理なしは400個（音響エンティティも同じ予算を消費する）、物理ありは100個（投擲物も数える）。さらに表示側にも上限があり、各プレイヤーが見られるのは同種（メッシュの型、BloxdBlock ならブロック名）ごとに近い順100個までで、それより遠いものは隠れる。つまり「作れたのに見えない」はバグではなく仕様で、装飾を同種で大量に置くと遠くのものから消える。滝や暖炉のような環境音の attemptCreateAudioEntity も物理なしメッシュと同じ予算なので、音を増やすと見た目の枠が減る。生成は必ず null チェックし、置いた数を自分でも数えて予算の何割かで止める設計にする。"
+   },
+   {
+    "title": "計測は上限つき: registerAnalyticsEvent はカスタムゲーム専用",
+    "tags": [
+     "bloxd",
+     "registerAnalyticsEvent",
+     "analytics",
+     "custom game",
+     "limit"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 計測は1か所に集約し、種別と値を固定の語彙に閉じる\nlet matchStartMs = null;\nfunction startMatch(playerId) {\n  matchStartMs = Date.now();\n  api.registerAnalyticsEvent(playerId, \"match\", \"match_started\", null, matchStartMs, null, null);\n}\nfunction recordShop(playerId, itemKey, price) {\n  if (matchStartMs === null) return; // 試合外の計測は送らない\n  api.registerAnalyticsEvent(playerId, \"shop\", itemKey, null, matchStartMs, null, price);\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "eventValue にプレイヤー名や自由入力のような無限に増える値を入れると、1日50種の枠をすぐ使い切り、その日の後半が丸ごと捨てられる。値はアイテムIDのような固定の語彙に閉じ、数値は numericValue、場所は position（ヒートマップ用）へ分ける。位置の定期記録 registerAnalyticsPlayerPosition は別枠（毎分120件）だが、こちらもカスタムゲーム専用。",
+    "desc": "api.registerAnalyticsEvent(playerId, eventType, eventValue, gameCategoryId, gameStartTimeMs, position, numericValue) は Studio の分析にイベントを送る。カスタムゲーム専用で、それ以外の World Code で呼ぶとエラーになると公式が明記している。だから通常ワールドと共用するコードでは、計測を本処理から切り離し、失敗してもゲームが止まらない形にする（そもそも呼ばない分岐を用意する）。上限も細かく、プレイヤーごとに毎分20イベント、1日あたりカテゴリ20・各カテゴリのイベント種別20・各イベントの値50までで、超えた分は UTC の真夜中まで黙って捨てられる。eventType は64文字、eventValue と gameCategoryId は128文字まで。試合開始は特別な値で、eventType \"match\" / eventValue \"match_started\" を送ると平均値計算の試合開始として扱われる。gameStartTimeMs は直近30日以内の開始時刻で、イベント時刻は試合開始からの相対で読める。"
    }
   ]
  }
