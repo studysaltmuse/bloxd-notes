@@ -967,6 +967,60 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "preventCharge で止めた溜めは終了コールバックの対象にならない前提で設計し、開始側で状態を作ったら終了が来ない経路（退出・死亡）でも表を掃除する。duration の単位や上限はアイテムごとに実機で確かめ、しきい値は余裕を持って置く。",
     "desc": "弓のように溜めて使うアイテムは、開始と終了の2つのコールバックで扱う。onPlayerStartChargingItem(playerId, itemName) は \"preventCharge\" を返すと溜め自体を止められるので、「この区域では溜め禁止」「クールダウン中は溜めさせない」は開始側で判定する。onPlayerFinishChargingItem(playerId, used, itemName, duration) は溜め終わりに呼ばれ、used は実際に使われたか、duration は溜めた長さ。溜め時間で威力や報酬を変えたいときは duration を見るが、使われずに終わった場合（used が false）も同じコールバックに来るので、used を見ずに報酬を出すと「溜めてやめる」だけで稼げてしまう。開始を止める判定と、終了で数える判定を分けるのが要点。"
+   },
+   {
+    "title": "音は届く範囲で分ける: playSound と broadcastSound、曲は別口",
+    "tags": [
+     "bloxd",
+     "playSound",
+     "broadcastSound",
+     "music",
+     "setClientOption",
+     "sound"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 達成は本人にだけ、爆発は場所つきで全員に、曲は別口\nfunction onGoal(playerId) {\n  api.playSound(playerId, \"levelup\", 0.8, 1);\n}\nfunction onExplosion(pos, causerId) {\n  // 起こした本人は自分の予測音が鳴る前提で除外する例\n  api.broadcastSound(\"cannonFire\", 1, 1,\n    { playerIdOrPos: pos, maxHearDist: 40, refDistance: 6 }, causerId);\n}\nfunction setBgm(playerId, songOrNull) {\n  api.setClientOption(playerId, \"music\", songOrNull); // nullで停止\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "ループ音（雨・滝・暖炉）を playSound の繰り返しで作らないこと。位置つきで鳴り続ける音は attemptCreateAudioEntity の担当で、繰り返し送信は無駄にうるさく、止めるタイミングも管理しにくい。rate を大きく変えると音程も変わるので、合図の音は rate 1 のまま音名で区別する。",
+    "desc": "効果音は api.playSound(playerId, soundName, volume, rate, posSettings?) で1人に、api.broadcastSound(soundName, volume, rate, posSettings?, exceptPlayerId?) で全員（exceptPlayerId を渡せばその人以外）に鳴らす。volume は0〜1、rate は再生速度で音程も一緒に変わる。posSettings に { playerIdOrPos, maxHearDist, refDistance } を渡すと発生源の位置つきになり、遠い人には小さく・範囲外には届かなくなる。「全員に同じ大きさで鳴る合図」と「場所から聞こえる音」を取り違えると、遠くの出来事まで耳元で鳴ってうるさい。音名は公式の一覧にある正確な文字列で、末尾の数字を外す（\"grass1\" でなく \"grass\"）と同種からランダムに選ばれる。長い曲は効果音と別口で、api.setClientOption(playerId, \"music\", 曲名) で1人につき1曲だけ流れ、null で止まる。新しい曲を設定すると前の曲は置き換わる。"
+   },
+   {
+    "title": "能力はクライアントオプションで配り、既定へ戻すまで面倒を見る",
+    "tags": [
+     "bloxd",
+     "setClientOption",
+     "setClientOptions",
+     "setClientOptionToDefault",
+     "airJumpCount",
+     "maxHealth"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 区域に入ったら配り、出たら既定へ戻す\nfunction grantDoubleJump(playerId) {\n  api.setClientOptions(playerId, { airJumpCount: 1, maxHealth: 200 });\n}\nfunction revokeDoubleJump(playerId) {\n  api.setClientOptionToDefault(playerId, \"airJumpCount\");\n  api.setClientOptionToDefault(playerId, \"maxHealth\");\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "値を直接書き戻す（airJumpCount を0に）と、ゲーム側の既定が0でない場合にずれる。戻すときは ToDefault を使い、既定の正本を1か所に保つ。canFly のように切る瞬間に落下が始まるオプションもあるので、空中で剥がす場合は落下ダメージの扱いまで公式説明で確かめる。",
+    "desc": "二段ジャンプや体力上限のような「その人の能力」は api.setClientOption(playerId, option, value) で配る（airJumpCount を1にすれば空中ジャンプ1回、maxHealth を200にすれば体力バーが伸びる）。複数まとめて変えるなら api.setClientOptions(playerId, { ... })、いまの値を読むなら api.getClientOption(playerId, option)。大事なのは戻し方で、api.setClientOptionToDefault(playerId, option) はゲームの defaultClientOptions（なければBloxdの既定）へ戻す。区域や役職で能力を変える設計では、入るときに設定し、出るとき・死んだとき・退出するときに既定へ戻す対を必ず書く。戻し忘れると、次の試合やロビーまで二段ジャンプが残る。移動の手触りそのもの（airAccScale 等の加速・摩擦系）は公式が「本当に必要なときだけ」と警告していて、速く・遅くしたいだけなら api.applyEffect の速度効果を使う方が、プレイヤーの慣れた操作を壊さない。"
+   },
+   {
+    "title": "鳴り続ける音は音響エンティティで: attemptCreateAudioEntity も予算を食う",
+    "tags": [
+     "bloxd",
+     "attemptCreateAudioEntity",
+     "audio-entity",
+     "budget",
+     "null",
+     "loop"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 暖炉の音を置き、失敗したら装飾を減らす判断材料にする\nconst ambienceIds = [];\nfunction placeFireplaceSound(x, y, z) {\n  const eId = api.attemptCreateAudioEntity(x, y, z, \"fireCrackle\", 0.7,\n    { refDistance: 3, maxHearDist: 18 });\n  if (eId === null) return false; // メッシュ予算切れ。音なしで続行する\n  ambienceIds.push(eId);\n  return true;\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "maxHearDist を広げすぎると、離れた区域の環境音まで重なってうるさくなる。区域の大きさに合わせて絞り、refDistance は「何ブロック先で半分くらいに聞こえるか」を実機で確かめて決める。音名は公式の効果音一覧にある正確な文字列を使う。",
+    "desc": "滝・暖炉・雨音のように場所から鳴り続ける音は api.attemptCreateAudioEntity(x, y, z, soundName, volume, options?) で見えない音響エンティティを置く。近くの人にだけループで聞こえ、options の refDistance（既定3、大きいほど遠くまで減衰しにくい）と maxHearDist（既定30、これより遠い人には鳴らない）で届く範囲を決める。rate は0.5〜4で音程も変わる。ここでも生成は失敗する前提で、戻り値は EntityId か null。音響エンティティは物理なしメッシュエンティティと同じ予算（400）を数えるので、装飾メッシュで予算を使い切っていると環境音が出ない。置いたIDは控えておき、場所が消えた・試合が終わったときに片付ける対象にする。1回だけ鳴る合図は playSound / broadcastSound の担当で、こちらは「そこに在り続ける音」専用と分ける。"
    }
   ]
  }
