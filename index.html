@@ -812,6 +812,57 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "onClose の中では重い処理や新しいゲーム進行を始めない。閉じかけのロビーでやるのは、既にメモリにある値を書き出すことだけに絞る。serverIsShuttingDown は「サーバー自体が止まるか」の区別で、保存するかどうかを分ける理由にはならない（どちらでも保存する）。",
     "desc": "onClose(serverIsShuttingDown) はロビーが閉じるときに呼ばれる。永続化は「ときどき呼ばれる doPeriodicSave でまとめて書く」が基本で、正常終了時にも保存されるが、異常終了時の巻き戻りを小さくするために定期保存がある、というのが公式の説明。だから保存処理は1つの関数に切り出し、doPeriodicSave と onClose の両方から呼ぶ。onClose だけに頼ると異常終了で最後の保存が来ないし、定期保存だけだと閉じる直前の変更が次の定期保存まで残る。"
+   },
+   {
+    "title": "確認はチャットでなくUIで: addUiRequest と onUiRequestResponded",
+    "tags": [
+     "bloxd",
+     "addUiRequest",
+     "onUiRequestResponded",
+     "ui",
+     "timeout"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 参加確認。無回答は tick 側で期限を見て処理する\nconst pending = {}; // playerId -> { id, deadlineTick }\nlet tickCount = 0;\nfunction tick(ms) {\n  tickCount++;\n  for (const pid of Object.keys(pending)) {\n    if (tickCount >= pending[pid].deadlineTick) {\n      delete pending[pid];\n      api.sendMessage(pid, \"時間切れのため参加しませんでした\");\n    }\n  }\n}\nfunction askJoin(playerId) {\n  const id = api.addUiRequest(playerId, { type: \"standard\", title: \"試合に参加しますか？\" }, 10000);\n  pending[playerId] = { id, deadlineTick: tickCount + 200 }; // 約10秒（20tick/秒換算は目安）\n}\nfunction onUiRequestResponded(playerId, uiRequestId, response) {\n  const p = pending[playerId];\n  if (!p || p.id !== uiRequestId) return; // 古いリクエストの回答は無視\n  delete pending[playerId];\n  api.log(response); // 実際の response の形は公式例に合わせて確認する\n}\nfunction onPlayerLeave(playerId) { delete pending[playerId]; }",
+    "preview": "",
+    "preview_height": 180,
+    "note": "画面を塞ぐポップアップ版 addUiRequestPopup は回答まで他の操作ができなくなり、レート制限時は null が返る。通常の確認は右上表示の addUiRequest を使い、塞ぐ必要がある場面だけポップアップにする。fromPlayerId を渡すと、ブロック・無視関係にある相手には黙って表示されないので、「出したのに返事がない」理由が無回答とは限らない。",
+    "desc": "「参加しますか」「テレポートを受けますか」のような二択をチャット入力で受けると、誤字と見落としで詰まる。api.addUiRequest(playerId, { type: \"standard\", title }, timeoutMs) は画面右上に回答欄を出し、返り値の UiRequestId を onUiRequestResponded(playerId, uiRequestId, response) で照合して処理する。重要なのは期限切れの扱いで、timeoutAfterMs を過ぎるとリクエストは自動削除され、onUiRequestResponded は呼ばれない。つまり「無回答」はコールバックでは届かず、自分で期限を管理して無回答として処理する必要がある。回答を待つ状態（誰に何を聞いているか）は playerId ごとのマップに持ち、回答・期限・退出の3経路で必ず消す。"
+   },
+   {
+    "title": "効果の後始末を onEndCb だけに任せない: applyEffect",
+    "tags": [
+     "bloxd",
+     "applyEffect",
+     "onEndCb",
+     "effect",
+     "cleanup"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 組み込み効果は名前だけ。後始末が要る自前状態は参加時にも戻す\nfunction grantSpeed(playerId) {\n  api.applyEffect(playerId, \"Speed\", 10000, { inbuiltLevel: 1 });\n}\nfunction resetCustomState(playerId) {\n  // カスタム効果で変えた自前の値をここで既定へ戻す（冪等に）\n}\nfunction onPlayerJoin(playerId, fromGameReset) {\n  resetCustomState(playerId); // 前回の onEndCb が呼ばれていなくてもここで揃う\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "組み込み効果では icon と displayName は警告つきで無視される。表示名を変えたいならカスタム効果にするか、名前をそのまま受け入れる。duration に null を渡すと期限なしになるので、外す手段（removeEffect 等）とセットで用意しないと付けっぱなしになる。",
+    "desc": "api.applyEffect(lifeformId, effectName, duration, customEffectInfo) は \"Speed\" や \"Damage\" のような組み込み効果を名前だけで付けられ、カスタム効果は customEffectInfo（icon / displayName / onEndCb）で定義する。onEndCb は効果が終わる・外される・再適用されるときに呼ばれ、カスタム効果で変えた値を戻す場所として公式が案内している。ただし呼ばれない経路が明記されている: 対象が消滅・退出したとき、ゲームがリセットされたとき、World Code が再読み込みされたとき、終了時点でコードの時間予算を超えているとき。だから「効果中だけ速くして onEndCb で戻す」のような自前状態は、退出やリセットで戻し忘れが残る前提で設計する。組み込み効果で済むものは組み込みに寄せ、カスタムの後始末は onPlayerLeave や参加時の初期化でも二重に戻せる形にする。"
+   },
+   {
+    "title": "通貨は先に作らないと増やせない: setCurrency と giveCurrencyAmount",
+    "tags": [
+     "bloxd",
+     "setCurrency",
+     "giveCurrencyAmount",
+     "currency",
+     "onPlayerJoin"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 参加時に通貨を定義してから、増減は giveCurrencyAmount で\nfunction onPlayerJoin(playerId, fromGameReset) {\n  api.setCurrency(playerId, \"coins\", { amount: 0, icon: \"coins\", iconColour: \"blue\", persistent: true });\n}\nfunction reward(playerId, amount) {\n  api.giveCurrencyAmount(playerId, \"coins\", amount); // 定義済みが前提\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "残高を直接決めたいときは setCurrencyAmount(playerId, currencyId, amount, subtext) を使う。persistent な通貨は amount と subtext がDB制限に数えられるので、subtext に長い説明を入れ続けない。金額の検証（残高不足で買わせない等）は give の負数に任せず、購入処理側で先に確かめる。",
+    "desc": "独自通貨は api.setCurrency(playerId, currencyId, { amount, icon, iconColour, persistent }) でプレイヤーごとに定義してHUDに出す。amount と icon（\"coins\" のようなアイコン名）が必須で、persistent: true ならセッションをまたいで残るが、その分データベースの長さ制限を消費する。増減は api.giveCurrencyAmount(playerId, currencyId, amount)（負数で減らせる）だが、通貨がそのプレイヤーに存在しないと例外を投げると公式が明記している。だから定義は onPlayerJoin で全員に先に行い、報酬や購入の処理では「定義済み」を前提にできる順序にする。参加直後に報酬が走る経路（復帰ボーナス等）があると、定義前の give が例外で処理全体を落とす。"
    }
   ]
  }
