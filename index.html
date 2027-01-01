@@ -914,6 +914,59 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "eventValue にプレイヤー名や自由入力のような無限に増える値を入れると、1日50種の枠をすぐ使い切り、その日の後半が丸ごと捨てられる。値はアイテムIDのような固定の語彙に閉じ、数値は numericValue、場所は position（ヒートマップ用）へ分ける。位置の定期記録 registerAnalyticsPlayerPosition は別枠（毎分120件）だが、こちらもカスタムゲーム専用。",
     "desc": "api.registerAnalyticsEvent(playerId, eventType, eventValue, gameCategoryId, gameStartTimeMs, position, numericValue) は Studio の分析にイベントを送る。カスタムゲーム専用で、それ以外の World Code で呼ぶとエラーになると公式が明記している。だから通常ワールドと共用するコードでは、計測を本処理から切り離し、失敗してもゲームが止まらない形にする（そもそも呼ばない分岐を用意する）。上限も細かく、プレイヤーごとに毎分20イベント、1日あたりカテゴリ20・各カテゴリのイベント種別20・各イベントの値50までで、超えた分は UTC の真夜中まで黙って捨てられる。eventType は64文字、eventValue と gameCategoryId は128文字まで。試合開始は特別な値で、eventType \"match\" / eventValue \"match_started\" を送ると平均値計算の試合開始として扱われる。gameStartTimeMs は直近30日以内の開始時刻で、イベント時刻は試合開始からの相対で読める。"
+   },
+   {
+    "title": "QTEはIDで受け取る: addQTE と onPlayerFinishQTE",
+    "tags": [
+     "bloxd",
+     "addQTE",
+     "onPlayerFinishQTE",
+     "deleteQTE",
+     "hasActiveQTE",
+     "qte"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: QTEのIDと目的を対応付けて控え、結果で分岐する\nconst pendingQte = new Map(); // qteId -> { playerId, purpose }\nfunction startLockpick(playerId) {\n  if (api.hasActiveQTE(playerId)) return; // 二重に出さない\n  const qteId = api.addQTE(playerId, {\n    type: \"precisionBar\",\n    parameters: { speed: 0.5, successZoneSize: 0.15, label: [{ str: \"緑の範囲でクリック\" }] },\n  });\n  pendingQte.set(qteId, { playerId, purpose: \"lockpick\" });\n}\nfunction onPlayerFinishQTE(playerId, qteId, result) {\n  const job = pendingQte.get(qteId);\n  if (!job || job.playerId !== playerId) return; // 知らないIDは無視\n  pendingQte.delete(qteId);\n  if (job.purpose === \"lockpick\" && result) { /* 開錠 */ }\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "precisionBar のように終わらないQTEは、プレイヤーが離れたり試合が終わったりしたら deleteQTE で片付けないと画面に残り続ける。pendingQte のような対応表も、退出時にそのプレイヤーの分を消す。label や description は文字列ではなく CustomTextStyling（[{ str: \"...\" }] の形）で渡す。",
+    "desc": "api.addQTE(playerId, { type, parameters }) は画面にQTE（連打・タイミング押し等の短い入力課題）を出し、結果は戻り値ではなく onPlayerFinishQTE(playerId, qteId, result) で後から届く。type は progressBar（連打でバーを満たす）・timedClick（制限時間内に押す）・gravityBar（押し続けで捕捉域を合わせる）・precisionBar（往復する印が成功域で押す）・rhythmClick（縮む円が重なる瞬間に押す）の5種。addQTE の戻り値 QTERequestId を「誰の・何のためのQTEか」と一緒に控えておかないと、結果が来てもどの課題の成否か分からない。途中で取り消すときは api.deleteQTE(playerId, qteId)、既に出ているかは api.hasActiveQTE(playerId) で確かめる。失敗の作り方は type ごとに違い、progressBar と gravityBar は canFail が false なら0で止まって失敗にならず、precisionBar は印が往復し続けて押すまで終わらない。つまり「失敗したら何か起きる」設計は、canFail や制限時間のある type を選ぶところから始まる。"
+   },
+   {
+    "title": "乗り物も失敗する前提で: attemptSpawnVehicle と乗降の検知",
+    "tags": [
+     "bloxd",
+     "attemptSpawnVehicle",
+     "onPlayerEnteredVehicle",
+     "onVehicleDespawned",
+     "vehicle",
+     "null"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 生成は null チェックし、乗っている人を表で持つ\nconst riders = new Map(); // playerId -> vehicleEId\nfunction placeVehicle(vehicleType, x, y, z, spawnerId) {\n  const eId = api.attemptSpawnVehicle(vehicleType, x, y, z, { spawnerId });\n  if (eId === null) return null; // 物理メッシュの予算切れ等\n  return eId;\n}\nfunction onPlayerEnteredVehicle(playerId, vehicleType, vehicleEId) {\n  riders.set(playerId, vehicleEId);\n}\nfunction onPlayerExitedVehicle(playerId, vehicleType, vehicleEId) {\n  if (riders.get(playerId) === vehicleEId) riders.delete(playerId);\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "コードで置いた乗り物は、プレイヤーが壊すとアイテムに戻らず消える（アイテムから置いた乗り物だけが戻る）。配布した乗り物を回収させたい設計なら、壊された分を数えて再配布する側で面倒を見る。riders のような表は退出時にも消す。",
+    "desc": "api.attemptSpawnVehicle(vehicleType, x, y, z, opts) は乗れる乗り物を置き、置けたら EntityId、置けなければ null を返す。物理ありメッシュエンティティの上限に数えられるので、装飾や投擲物で予算を使い切っていると乗り物が出ない。opts の spawnerId はプレイヤーのIDだけで、乗り物はその人から離れる向きを向く。モブ召喚と同じく、onPlayerAttemptSpawnVehicle / onWorldAttemptSpawnVehicle のコールバックの中で呼ぶと無限再帰の危険があると公式が警告しているので、差し替えは判定だけ返して実際の生成は tick 側へ回す。乗った・降りたは onPlayerEnteredVehicle(playerId, vehicleType, vehicleEId) と onPlayerExitedVehicle で分かり、消えたことは onVehicleDespawned(vehicleEId, vehicleType) で分かる。レースの周回判定や「乗り物に乗っている間だけ」の効果は、この3つで状態を持つ。"
+   },
+   {
+    "title": "溜めは開始で止め、終了で長さを見る: onPlayerStartChargingItem",
+    "tags": [
+     "bloxd",
+     "onPlayerStartChargingItem",
+     "onPlayerFinishChargingItem",
+     "preventCharge",
+     "charge"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: クールダウン中は溜めを止め、使われた分だけ数える\nconst chargeReadyAt = new Map(); // playerId -> 次に溜められる時刻\nfunction onPlayerStartChargingItem(playerId, itemName) {\n  if (Date.now() < (chargeReadyAt.get(playerId) || 0)) return \"preventCharge\";\n}\nfunction onPlayerFinishChargingItem(playerId, used, itemName, duration) {\n  if (!used) return; // 溜めてやめた分は数えない\n  chargeReadyAt.set(playerId, Date.now() + 3000);\n  // duration に応じた処理はここ\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "preventCharge で止めた溜めは終了コールバックの対象にならない前提で設計し、開始側で状態を作ったら終了が来ない経路（退出・死亡）でも表を掃除する。duration の単位や上限はアイテムごとに実機で確かめ、しきい値は余裕を持って置く。",
+    "desc": "弓のように溜めて使うアイテムは、開始と終了の2つのコールバックで扱う。onPlayerStartChargingItem(playerId, itemName) は \"preventCharge\" を返すと溜め自体を止められるので、「この区域では溜め禁止」「クールダウン中は溜めさせない」は開始側で判定する。onPlayerFinishChargingItem(playerId, used, itemName, duration) は溜め終わりに呼ばれ、used は実際に使われたか、duration は溜めた長さ。溜め時間で威力や報酬を変えたいときは duration を見るが、使われずに終わった場合（used が false）も同じコールバックに来るので、used を見ずに報酬を出すと「溜めてやめる」だけで稼げてしまう。開始を止める判定と、終了で数える判定を分けるのが要点。"
    }
   ]
  }
