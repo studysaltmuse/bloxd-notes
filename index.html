@@ -1021,6 +1021,58 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "maxHearDist を広げすぎると、離れた区域の環境音まで重なってうるさくなる。区域の大きさに合わせて絞り、refDistance は「何ブロック先で半分くらいに聞こえるか」を実機で確かめて決める。音名は公式の効果音一覧にある正確な文字列を使う。",
     "desc": "滝・暖炉・雨音のように場所から鳴り続ける音は api.attemptCreateAudioEntity(x, y, z, soundName, volume, options?) で見えない音響エンティティを置く。近くの人にだけループで聞こえ、options の refDistance（既定3、大きいほど遠くまで減衰しにくい）と maxHearDist（既定30、これより遠い人には鳴らない）で届く範囲を決める。rate は0.5〜4で音程も変わる。ここでも生成は失敗する前提で、戻り値は EntityId か null。音響エンティティは物理なしメッシュエンティティと同じ予算（400）を数えるので、装飾メッシュで予算を使い切っていると環境音が出ない。置いたIDは控えておき、場所が消えた・試合が終わったときに片付ける対象にする。1回だけ鳴る合図は playSound / broadcastSound の担当で、こちらは「そこに在り続ける音」専用と分ける。"
+   },
+   {
+    "title": "一回きりのきらめきは playParticleEffect: 必須項目を全部そろえる",
+    "tags": [
+     "bloxd",
+     "playParticleEffect",
+     "particles",
+     "manualEmitCount",
+     "hideDist"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 目標達成の場所できらめきを1回出す\nfunction sparkleAt(x, y, z) {\n  api.playParticleEffect({\n    texture: \"glint\",\n    minLifeTime: 0.4, maxLifeTime: 0.9,\n    minEmitPower: 1, maxEmitPower: 3,\n    minSize: 0.2, maxSize: 0.5,\n    gravity: [0, -2, 0],\n    velocityGradients: [{ timeFraction: 0, factor: 1, factor2: 1 }],\n    colorGradients: [\n      { timeFraction: 0, minColor: [255, 220, 120, 1] },\n      { timeFraction: 1, minColor: [255, 220, 120, 0] },\n    ],\n    blendMode: 2, // Add: 光って見える\n    dir1: [-1, 0, -1], dir2: [1, 1, 1],\n    pos1: [x - 0.5, y, z - 0.5], pos2: [x + 0.5, y + 1, z + 0.5],\n    manualEmitCount: 40,\n    hideDist: 40,\n  });\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "texture 名は公式のパーティクル一覧にある正確な文字列（glint / bubble / drift / critical_hit 等）。manualEmitCount を tick ごとに大きく出すと画面が埋まるので、個数と頻度は「合図として読める最小限」に抑え、hideDist は区域の広さに合わせる。第2引数 clientPredictedBy を渡すと、そのエンティティが見えるクライアントにだけ出る（本人には出ない）。",
+    "desc": "達成・拾得・着弾のような一瞬の演出は api.playParticleEffect(opts) で全クライアントに一時パーティクルを出す。opts は TempParticleSystemOpts で、texture・寿命（min/maxLifeTime）・勢い（min/maxEmitPower）・大きさ（min/maxSize）・gravity・velocityGradients・colorGradients・blendMode・dir1/dir2（出る向きの範囲）・pos1/pos2（出る場所の箱）・manualEmitCount（個数）・hideDist（見えなくなる距離）が全部必須で、省略すると何も出ないかエラーになる。blendMode は数値で、通常の重ねは1（Standard）、光らせるなら2（Add）。色は colorGradients の timeFraction 0→1 で薄れさせるのが基本形。置きっぱなしで鳴り続ける環境演出は音響エンティティやメッシュ側の担当で、こちらは「その瞬間だけ」に絞る。"
+   },
+   {
+    "title": "見ている先は2つの問い: getPlayerTargetInfo と getPlayerFacingInfo",
+    "tags": [
+     "bloxd",
+     "getPlayerTargetInfo",
+     "getPlayerFacingInfo",
+     "raycastForBlock",
+     "aiming"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 見ているブロックの隣に目印を置き、向きも読む\nfunction markLookedAt(playerId) {\n  const target = api.getPlayerTargetInfo(playerId);\n  if (!target) return false;\n  const [x, y, z] = target.adjacent;\n  api.setBlock(x, y, z, \"Block of Gold\");\n  const facing = api.getPlayerFacingInfo(playerId);\n  api.log(\"向き:\", facing.dir, \"面:\", target.normal);\n  return true;\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "何も狙っていないとき targetInfo は空になりうるので、必ず有無を確かめてから adjacent を読む。camPos はカメラの位置で足元ではない。投射物の始点に使うときは自分の体に当たらないよう少し前にずらす。",
+    "desc": "「いま何を見ているか」は用途で2つに分かれる。api.getPlayerTargetInfo(playerId) は狙っているブロックの position・面の normal・隣の adjacent（ブロックを置く場所）を返すので、置く・壊す・調べるの判定はこちら。api.getPlayerFacingInfo(playerId) はカメラ位置 camPos と向き dir（＋角度 angleDir・移動方向 moveHeading）を返すので、投げる・撃つ・視線の先へ効果を出すときはこちら。任意の始点と向きでブロックを探すなら api.raycastForBlock(fromPos, dirVec)。targetInfo はクライアントの狙いより1ティック先の位置を返すと公式が明記しているので、クライアント予測の検証に使わない。"
+   },
+   {
+    "title": "役職の見た目は姿勢とスキンを対で: setPlayerPose と removeAppliedSkin",
+    "tags": [
+     "bloxd",
+     "setPlayerPose",
+     "changePlayerIntoSkin",
+     "removeAppliedSkin",
+     "zombie",
+     "wizard"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: 役職を付ける／外すを対の関数にする\nfunction becomeZombie(playerId) {\n  api.setPlayerPose(playerId, \"zombie\");\n  api.changePlayerIntoSkin(playerId, \"head\", \"zombie\");\n}\nfunction clearRoleLook(playerId) {\n  api.setPlayerPose(playerId, \"standing\");\n  api.removeAppliedSkin(playerId);\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "pose 名とスキン名は公式の一覧にある正確な文字列を使う。姿勢は見た目の演出で、移動の物理そのものを変えるのは setPlayerPhysicsState の担当。座らせる・乗せるような物理が絡む場合はそちらと混同しない。",
+    "desc": "鬼・ゾンビ・魔法使いのような役職は、姿勢 api.setPlayerPose(playerId, pose) と見た目 api.changePlayerIntoSkin(playerId, part, name) を対で付ける（公式スニペットは zombie 姿勢＋head の zombie スキン、driving 姿勢＋head の wizard スキン）。大事なのは外し方で、ゲーム側で付けたスキンは api.removeAppliedSkin(playerId) で本人の見た目に戻る。役職が終わる・死ぬ・退出する・試合がリセットされる各経路で、姿勢を通常へ戻すのとスキンを外すのを同じ関数にまとめる。付けっぱなしだと次の試合やロビーまでゾンビのままになる。"
    }
   ]
  }
