@@ -1073,6 +1073,59 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "pose 名とスキン名は公式の一覧にある正確な文字列を使う。姿勢は見た目の演出で、移動の物理そのものを変えるのは setPlayerPhysicsState の担当。座らせる・乗せるような物理が絡む場合はそちらと混同しない。",
     "desc": "鬼・ゾンビ・魔法使いのような役職は、姿勢 api.setPlayerPose(playerId, pose) と見た目 api.changePlayerIntoSkin(playerId, part, name) を対で付ける（公式スニペットは zombie 姿勢＋head の zombie スキン、driving 姿勢＋head の wizard スキン）。大事なのは外し方で、ゲーム側で付けたスキンは api.removeAppliedSkin(playerId) で本人の見た目に戻る。役職が終わる・死ぬ・退出する・試合がリセットされる各経路で、姿勢を通常へ戻すのとスキンを外すのを同じ関数にまとめる。付けっぱなしだと次の試合やロビーまでゾンビのままになる。"
+   },
+   {
+    "title": "進み具合は右下のバーへ: progressBarUpdate は割合とミリ秒、最低200ms",
+    "tags": [
+     "bloxd",
+     "progressBarUpdate",
+     "progress-bar",
+     "queue",
+     "ui"
+    ],
+    "level": "基礎",
+    "lang": "js",
+    "code": "// World Code: 3秒の充電を右下バーで見せる（割合とミリ秒）\nfunction showCharge(playerId) {\n  api.progressBarUpdate(playerId, 0.33, 1000);\n  api.progressBarUpdate(playerId, 0.66, 1000);\n  api.progressBarUpdate(playerId, 1, 1000);\n}\nfunction cancelCharge(playerId) {\n  api.progressBarUpdate(playerId, 0, 200); // 中断したら空へ戻す\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "バーは「その人だけ」の表示で、全員の進み具合を共有する表示ではない。共有したい順位や残り時間はチャットやUIリクエストなど別の口を使う。割合を1より大きく渡すような範囲外の値は公式に保証がないので、送る前に0〜1へ丸める。",
+    "desc": "採掘・充電・詠唱のような「あと少し」が見えると気持ちいい進み具合は api.progressBarUpdate(playerId, toFraction, toDuration) で画面右下のプログレスバーに出す。toFraction はバーを満たす割合（0〜1で渡す）、toDuration はその割合へ到達するまでの時間で、単位は秒ではなくミリ秒。更新はキューに積めるので「0.3まで600ms、次に0.6まで600ms」と先に並べられるが、短すぎる更新を積むと途中の割合が飛ばされることがあると公式が注意している。1回の更新は最低200msとして扱い、tickごとに細かく送るより、節目ごとにまとめて送る。終わったら割合1を送ってから消えるのを待ち、途中で中断したときは割合0へ戻す経路も用意する。"
+   },
+   {
+    "title": "飛ばすのは衝撃か速度か: applyImpulse と setVelocity の使い分け",
+    "tags": [
+     "bloxd",
+     "applyImpulse",
+     "setVelocity",
+     "knockback",
+     "launch-pad",
+     "physics"
+    ],
+    "level": "基礎",
+    "lang": "js",
+    "code": "// World Code: ジャンプ台は速度を置き換え、爆発は衝撃を上乗せする\nconst LAUNCH_SPEED = 14; // 実機で測って決めた定数\nfunction launchPad(playerId) {\n  api.setVelocity(playerId, 0, LAUNCH_SPEED, 0);\n}\nfunction knockback(playerId, dirX, dirZ) {\n  api.applyImpulse(playerId, dirX * 6, 4, dirZ * 6);\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "setVelocity で水平成分を0にすると、走って入った勢いまで消える。勢いを残したい台は衝撃側か、現在の速度を読んでから必要な軸だけ置き換える。連続で衝撃を加えると際限なく加速するので、発動間隔や上限をゲーム側で持つ。",
+    "desc": "人を飛ばす口は2つある。api.applyImpulse(eId, x, y, z) はエンティティに衝撃を加えるもので、いまの動きに上乗せされる。ノックバックや爆発の吹き飛びのように「いまの勢い＋ひと押し」が欲しいときはこちら。api.setVelocity(eId, x, y, z) は速度そのものを指定値に置き換えるもので、ジャンプ台や射出装置のように「誰が乗っても同じ速さで飛ぶ」再現性が欲しいときはこちら。どちらも軸ごとに数値を渡し、配列ではない。公式は単位や質量の影響を明記していないので、数値は実機で測って決め、作品ごとに定数として1か所に置く。物理ボディを持たないエンティティではどちらもエラーを投げるので、モブやメッシュに使う前に相手の種類を確かめる。"
+   },
+   {
+    "title": "得点の合図は画面中央を飛ばす: sendFlyingMiddleMessage と合算の癖",
+    "tags": [
+     "bloxd",
+     "sendFlyingMiddleMessage",
+     "sendMessage",
+     "broadcastMessage",
+     "xp",
+     "feedback"
+    ],
+    "level": "基礎",
+    "lang": "js",
+    "code": "// World Code: 得点は飛ばし、内訳は個人宛て、告知は全員へ\nfunction awardPoints(playerId, points, dist) {\n  api.sendFlyingMiddleMessage(playerId, \"+\" + points + \"点\", dist, 1200);\n  api.sendMessage(playerId, \"内訳: 目標達成 \" + points + \"点\", { color: \"#ffd479\" });\n}\nfunction announceWinner(name) {\n  api.broadcastMessage(\"勝者は \" + name + \" です\", { fontWeight: 700 });\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "飛ぶ合図は残らないので、後から読み返したい情報（ルール・結果・次の目標）をこれだけに載せない。合算される癖は「まとめて気持ちよく見える」演出には使えるが、正確な数字を伝えたい場面では合図と記録を分ける。",
+    "desc": "「+10点」のような一瞬の合図は api.sendFlyingMiddleMessage(playerId, message, distanceFromAction, lifetimeMs) で画面中央を飛ばす。message は文字列か CustomTextStyling、distanceFromAction はその合図の元になった出来事までの距離で、飛び方を決めるのに使われる（単位や推奨値は公式に明記なし、実機で確かめる）。lifetimeMs は表示時間でミリ秒、既定は1000ms。同時に飛ぶのは最大6件で、「+3 XP」のような合図が表示より速く届くと合算されて「+6 XP」と出る。だから細かい得点を1つずつ飛ばす設計にすると、表示が勝手にまとまって内訳が読めなくなる。内訳が要る記録は api.sendMessage(playerId, message, style?) の個人宛てチャット、全員への告知は api.broadcastMessage(message, style?) と使い分ける。style の color / fontWeight は文字列メッセージのときだけ効き、CustomTextStyling では無視される。"
    }
   ]
  }
