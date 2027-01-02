@@ -1126,6 +1126,57 @@ const CATEGORIES = /*__TECHNIQUES_DATA__*/[
     "preview_height": 180,
     "note": "飛ぶ合図は残らないので、後から読み返したい情報（ルール・結果・次の目標）をこれだけに載せない。合算される癖は「まとめて気持ちよく見える」演出には使えるが、正確な数字を伝えたい場面では合図と記録を分ける。",
     "desc": "「+10点」のような一瞬の合図は api.sendFlyingMiddleMessage(playerId, message, distanceFromAction, lifetimeMs) で画面中央を飛ばす。message は文字列か CustomTextStyling、distanceFromAction はその合図の元になった出来事までの距離で、飛び方を決めるのに使われる（単位や推奨値は公式に明記なし、実機で確かめる）。lifetimeMs は表示時間でミリ秒、既定は1000ms。同時に飛ぶのは最大6件で、「+3 XP」のような合図が表示より速く届くと合算されて「+6 XP」と出る。だから細かい得点を1つずつ飛ばす設計にすると、表示が勝手にまとまって内訳が読めなくなる。内訳が要る記録は api.sendMessage(playerId, message, style?) の個人宛てチャット、全員への告知は api.broadcastMessage(message, style?) と使い分ける。style の color / fontWeight は文字列メッセージのときだけ効き、CustomTextStyling では無視される。"
+   },
+   {
+    "title": "目的地は矢印で指す: setDirectionArrow は同じIDで更新、消すまで残る",
+    "tags": [
+     "bloxd",
+     "setDirectionArrow",
+     "clearDirectionArrow",
+     "objective",
+     "ui"
+    ],
+    "level": "基礎",
+    "lang": "js",
+    "code": "// World Code: 旗の場所を指し、着いたら消す\nfunction pointToFlag(playerId, flagPos) {\n  api.setDirectionArrow(playerId, \"flag\", flagPos, \"旗\", true, null);\n}\nfunction clearFlagArrow(playerId) {\n  api.clearDirectionArrow(playerId, \"flag\"); // 全部消すなら id は null\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "残り続けるのが仕様なので、ラウンド終了・退出・目標達成のすべての経路で消す側を用意する。消し忘れた矢印は次のラウンドまで画面に居座る。目標が動く場合は座標を送り直す必要があり、エンティティに追従させる引数はない。",
+    "desc": "「次はあそこへ」という目的地案内は api.setDirectionArrow(playerId, id, position, text, showDistance, style) で画面の矢印として出す。position は [x, y, z] のワールド座標で、画面外なら端で回る山形、画面内なら小さな点になる。text は矢印の下のラベル（文字列か CustomTextStyling、無しは null）、showDistance を true にすると距離（ブロック数）も出る。肝心なのは id で、同じ id で呼び直すと既存の矢印がその場で更新されるので、移動する目標は tick で同じ id を送り直せばよい。複数の目的地は id を分けて並行に出せる。矢印は自動では消えず、api.clearDirectionArrow(playerId, id) で消すまで残る。id に null を渡すとその人の矢印が全部消える。"
+   },
+   {
+    "title": "非同期の続きは checkValid で守る: await の後は世界が閉じているかもしれない",
+    "tags": [
+     "bloxd",
+     "checkValid",
+     "async",
+     "await",
+     "pitfalls"
+    ],
+    "level": "応用",
+    "lang": "js",
+    "code": "// World Code: await の続きは、世界と相手がまだいるか確かめてから\nasync function delayedReward(playerId, waitPromise) {\n  await waitPromise;\n  if (!api.checkValid(playerId)) return; // 閉じた・退出した後の続きを止める\n  api.sendMessage(playerId, \"報酬が届きました\");\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "確認は await ごとに要る。1回目の確認を通っても、2回目の await の間に閉じることがあるので、await のたびに置く。逆に同期コードだけなら不要で、tick のカウンタで待つ通常の書き方には関係しない。",
+    "desc": "async / await や Promise を使うと、await で待っている間にゲームが閉じたり対象が消えたりして、その後のコードが閉じた世界に対して実行されうる。公式はそのための確認口として api.checkValid(entityId) を用意している。ゲーム自体（と、渡せばそのエンティティ）がまだ有効で実行中なら true を返す。使い方は単純で、await の直後に確認し、false なら何もせず戻る。entityId は EntityId か null で、特定の相手がいない処理では null を渡してゲームの有効性だけを見る。"
+   },
+   {
+    "title": "倒した合図はキルフィードへ: addCustomKillfeedMessage は名前でも出せる",
+    "tags": [
+     "bloxd",
+     "addCustomKillfeedMessage",
+     "killfeed",
+     "feedback",
+     "custom-game"
+    ],
+    "level": "基礎",
+    "lang": "js",
+    "code": "// World Code: プレイヤー同士と、環境要因の両方を同じ口で出す\nfunction onDefeat(killerId, victimId, itemName) {\n  api.addCustomKillfeedMessage({ eId: killerId }, { eId: victimId }, itemName);\n}\nfunction onLavaDeath(victimId) {\n  api.addCustomKillfeedMessage({ name: \"溶岩\", colour: \"#ff6a00\" }, { eId: victimId }, \"Lava\");\n}",
+    "preview": "",
+    "preview_height": 180,
+    "note": "表示だけの口なので、これを呼んでも相手は倒れないし、得点も入らない。キルフィードと得点・勝敗判定は分けて持ち、表示は判定の結果として出す。colour の綴りは公式どおり colour（color ではない）。",
+    "desc": "「誰が誰を倒したか」の表示は api.addCustomKillfeedMessage(killer, victim, withItem) でキルフィードに1行足す。killer と victim はどちらも { eId: EntityId } か { name: string, colour: string } のどちらかで渡せるので、実際のプレイヤー同士だけでなく、「溶岩」「落下」のような環境要因や、NPC の名前でも行を作れる。withItem は使ったアイテム名の文字列。ダメージ計算や死亡処理そのものではなく、あくまで表示の口なので、実際に倒れたことをゲーム側で確定させてから呼ぶ。"
    }
   ]
  }
